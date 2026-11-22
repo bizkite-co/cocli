@@ -3,242 +3,59 @@ from __future__ import annotations
 import json
 import logging
 import os
-import shutil
 import subprocess
 from typing import Any, Optional, cast
 
-logger = logging.getLogger(__name__)
+from op_hello import is_available as _op_hello_available
+from op_hello import read as _op_hello_read
 
-_WIN_OP = "/mnt/c/Program Files/1Password CLI/op.exe"
+logger = logging.getLogger(__name__)
 _DEFAULT_OP_ACCOUNT = "my.1password.com"
-_OP_READ_PAUSED = r"C:\Users\xgenx\.config\powershell\bin\op-read-paused.cmd"
-_OP_READ_PAUSED_LINUX = "/mnt/c/Users/xgenx/.config/powershell/bin/op-read-paused.cmd"
 
 
 def onepassword_cli_available() -> bool:
-    """True if SDK-less 1Password I/O can run (linux op or Hello helper)."""
-    if os.access("/usr/bin/op", os.X_OK):
-        return True
-    binary = shutil.which("op")
-    if binary and not binary.lower().endswith(".exe"):
-        return True
-    return os.path.isfile(_OP_READ_PAUSED_LINUX)
-_CMD_EXE_CANDIDATES = (
-    "/mnt/c/Windows/System32/cmd.exe",
-    "/mnt/c/WINDOWS/system32/cmd.exe",
-)
-
-
-def _op_env() -> dict[str, str]:
-    env = os.environ.copy()
-    env.setdefault("OP_ACCOUNT", _DEFAULT_OP_ACCOUNT)
-    return env
+    """True when op-hello can resolve a secret in this environment."""
+    return _op_hello_available()
 
 
 def _op_disabled() -> bool:
-    return os.environ.get("COCLI_DISABLE_OP", "").strip().lower() in {
-        "1",
-        "true",
-        "yes",
-    }
+    return os.environ.get("COCLI_DISABLE_OP", "").strip().lower() in {"1", "true", "yes"}
 
 
-def _cmd_exe() -> Optional[str]:
-    for path in _CMD_EXE_CANDIDATES:
-        if os.path.isfile(path):
-            return path
-    return None
+def clear_op_secret_cache() -> None:
+    """Clear the shared op-hello process cache after rotating a secret."""
+    from op_hello import clear_cache
+
+    clear_cache()
 
 
-def run_windows_cmd(*args: str, timeout: int = 120) -> subprocess.CompletedProcess[str]:
-    """Run a Windows command so Hello/op.exe work from WSL.
-
-    Direct ``cmd.exe`` fails with Exec format error when binfmt WSLInterop
-    is unregistered (common under systemd). ``/init`` still runs PE binaries.
-    cwd is a Windows path so cmd.exe does not reject a WSL UNC cwd.
-    """
-    cmd_exe = _cmd_exe()
-    if cmd_exe is None:
-        raise FileNotFoundError("Windows cmd.exe not found under /mnt/c")
-    argv = [cmd_exe, "/c", *args]
-    if os.access("/init", os.X_OK):
-        argv = ["/init", *argv]
-    return subprocess.run(
-        argv,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        cwd="/mnt/c/Windows",
-        env=_op_env(),
+def _read_op_hello(*refs: str) -> list[str]:
+    account = (
+        os.environ.get("OP_HELLO_ACCOUNT")
+        or os.environ.get("OP_ACCOUNT")
+        or _DEFAULT_OP_ACCOUNT
     )
-
-
-# In-memory only, process-lifetime cache of resolved secret VALUES (never
-# the AWS session/STS credentials built from them - those can legitimately
-# expire, a stable 1Password-sourced key/token does not). Never written to
-# disk. Exists so a single `pytest` run or CLI invocation that asks for the
-# same op:// ref more than once (a real, confirmed gap - see conversation
-# 2026-09-15) triggers one Windows Hello prompt instead of one per call,
-# not to solve the ambient browser-extension reconnect noise this session
-# also found in 1Password's own logs, which is unrelated to this code path.
-_secret_cache: dict[str, str] = {}
+    return _op_hello_read(*refs, account=account)
 
 
 def read_op_secrets(*op_paths: str) -> Optional[list[str]]:
-    """Read one or two ``op://`` refs via op-read-paused (one Windows Hello).
-
-    This is the same helper AWS ``credential_process`` uses. Two refs share
-    one unlock session. Linux ``op`` does not raise Hello from WSL.
-
-    Serves from the in-memory cache when every requested ref is already
-    resolved; otherwise re-reads the whole batch fresh (simpler and still
-    correct - avoids reasoning about partially-cached ordering) and caches
-    each result.
-    """
+    """Read a batch through the shared op-hello Windows Hello resolver."""
     refs = [path for path in op_paths if path]
-    if not refs:
-        return None
-    if _op_disabled():
-        logger.debug("COCLI_DISABLE_OP set; skipping 1Password batch read")
-        return None
-    if all(r in _secret_cache for r in refs):
-        return [_secret_cache[r] for r in refs]
-    if not os.path.isfile(_OP_READ_PAUSED_LINUX):
+    if not refs or _op_disabled():
         return None
     try:
-        result = run_windows_cmd(_OP_READ_PAUSED, *refs, timeout=120)
-    except (OSError, subprocess.TimeoutExpired, FileNotFoundError) as exc:
-        logger.debug("op-read-paused failed: %s", exc)
+        return _read_op_hello(*refs)
+    except Exception as exc:
+        logger.debug("op-hello secret resolution failed: %s", exc)
         return None
-    if result.returncode != 0:
-        err = (result.stderr or "").replace("\r", "").strip()
-        logger.debug("op-read-paused exit %s: %s", result.returncode, err)
-        return None
-    lines = [line.strip() for line in result.stdout.replace("\r", "").splitlines() if line.strip()]
-    if len(lines) < len(refs):
-        return None
-    values = lines[: len(refs)]
-    for ref, value in zip(refs, values):
-        _secret_cache[ref] = value
-    return values
-
-
-def _read_via_linux_op(op_path: str) -> Optional[str]:
-    """Native WSL/Linux ``op`` talks to 1Password desktop (Hello) without cmd.exe."""
-    binary = shutil.which("op")
-    if not binary or binary.lower().endswith(".exe"):
-        if os.access("/usr/bin/op", os.X_OK):
-            binary = "/usr/bin/op"
-        else:
-            return None
-    try:
-        result = subprocess.run(
-            [binary, "read", op_path, "--account", _DEFAULT_OP_ACCOUNT],
-            capture_output=True,
-            text=True,
-            env=_op_env(),
-            timeout=60,
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        logger.debug("linux op read failed: %s", exc)
-        return None
-    if result.returncode != 0:
-        logger.debug("linux op read exit %s: %s", result.returncode, result.stderr.strip())
-        return None
-    value = result.stdout.strip()
-    return value or None
-
-
-def _read_via_windows_op(op_path: str) -> Optional[str]:
-    """Last resort: Windows op.exe via WSL ``/init`` (binfmt interop is often missing)."""
-    if not os.path.isfile(_WIN_OP):
-        return None
-    cmd = [_WIN_OP, "read", op_path, "--account", _DEFAULT_OP_ACCOUNT]
-    if os.access("/init", os.X_OK):
-        cmd = ["/init", *cmd]
-    try:
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            env=_op_env(),
-            timeout=60,
-            cwd="/mnt/c/Windows",
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        logger.debug("windows op.exe read failed: %s", exc)
-        return None
-    if result.returncode != 0:
-        logger.debug("windows op.exe exit %s: %s", result.returncode, result.stderr.strip())
-        return None
-    value = result.stdout.replace("\r", "").strip()
-    return value or None
 
 
 def get_op_secret(op_path: str) -> Optional[str]:
-    """
-    Retrieves a secret from 1Password.
-    Priority:
-    1. 1Password Python SDK (via OP_SERVICE_ACCOUNT_TOKEN or Local Biometrics).
-    2. Fallback to 'op' CLI if SDK is not available or fails.
-
-    Expects a path like 'op://Vault/Item/Field'
-    """
-    if not op_path or not op_path.startswith("op://"):
+    """Resolve one ``op://`` reference through the shared op-hello library."""
+    if not op_path or not op_path.startswith("op://") or _op_disabled():
         return None
-
-    if _op_disabled():
-        logger.debug("COCLI_DISABLE_OP set; skipping 1Password read for %s", op_path)
-        return None
-
-    if op_path in _secret_cache:
-        return _secret_cache[op_path]
-
-    # 1. Attempt SDK Retrieval
-    try:
-        from onepassword.sdk import Client as NewSDKClient  # type: ignore
-
-        # New 1Password SDK (Official)
-        if "OP_SERVICE_ACCOUNT_TOKEN" in os.environ:
-            try:
-                client = NewSDKClient.authenticate(
-                    token=os.environ["OP_SERVICE_ACCOUNT_TOKEN"],
-                    integration_name="cocli",
-                    integration_version="0.1.0",
-                )
-                sdk_value = cast(str, client.secrets.retrieve(op_path))
-                _secret_cache[op_path] = sdk_value
-                return sdk_value
-            except Exception as sdk_err:
-                logger.debug(f"Official SDK retrieval failed: {sdk_err}")
-
-    except ImportError:
-        logger.debug("onepassword-sdk not found, falling back to CLI.")
-    except Exception as e:
-        logger.debug(f"SDK initialization failed: {e}")
-
-    # 2. Linux ``op`` if a session is already open (no Hello).
-    value = _read_via_linux_op(op_path)
-    if value:
-        _secret_cache[op_path] = value
-        return value
-
-    # 3. op-read-paused.cmd via /init — this is the Windows Hello path
-    # other AWS/cocli commands use (AHK pause + Windows op.exe).
-    paused = read_op_secrets(op_path)
-    if paused:
-        return paused[0]
-
-    value = _read_via_windows_op(op_path)
-    if value:
-        _secret_cache[op_path] = value
-        return value
-
-    logger.error(
-        "Failed to read 1Password path '%s' (SDK, linux op, op-read-paused, windows op.exe).",
-        op_path,
-    )
-    return None
+    values = read_op_secrets(op_path)
+    return values[0] if values else None
 
 
 def get_op_item(item_id: str, vault: Optional[str] = None) -> Optional[dict[str, Any]]:

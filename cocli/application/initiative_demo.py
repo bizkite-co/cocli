@@ -9,6 +9,7 @@ shot clicks Save & Continue and waits for the Retirement Goal Overview subtab.
 
 from __future__ import annotations
 
+import json
 import logging
 import shutil
 import subprocess
@@ -495,10 +496,26 @@ def run_step(page: Page, step: dict[str, Any], char_delay: int, pause_ms: int) -
             raise ValueError(f"Unknown wait {until!r}")
     elif action == "type":
         selector = str(step["selector"])
-        clear_field(page, selector)
-        page.locator(selector).first.press_sequentially(str(step["text"]), delay=char_delay)
-        # Blur saves a passive-income row. Leave those fields focused until the row is complete.
-        _finish_control(page, step, selector)
+        locator = page.locator(selector).first
+        expected = str(step["text"])
+        current = locator.input_value()
+        value_matches = (
+            current == expected
+            if step.get("format", "text") == "text"
+            else _same_typed_value(expected, current)
+        )
+        if value_matches:
+            logger.info("  already %r; skip typing", current)
+            locator.focus()
+            # Matching defaults should visibly advance through the form.
+            # A deliberate `stay` still lets the next radio/camera action own focus.
+            if step.get("then") != "stay":
+                _press_tab(page)
+        else:
+            clear_field(page, selector)
+            locator.press_sequentially(expected, delay=char_delay)
+            # Blur saves a passive-income row. Leave those fields focused until the row is complete.
+            _finish_control(page, step, selector)
     elif action == "click":
         selector = str(step["selector"])
         # A new profile has no roadmap id, so the template omits Add Item
@@ -527,6 +544,8 @@ def run_step(page: Page, step: dict[str, Any], char_delay: int, pause_ms: int) -
         box = page.locator(str(step["selector"])).first
         if not box.is_checked():
             box.click()
+        if step.get("then") == "tab":
+            _press_tab(page)
     elif action == "radio":
         _choose_radio(page, str(step["name"]), str(step["text"]), then_tab=step.get("then") == "tab")
     elif action == "select":
@@ -613,7 +632,12 @@ def verify_steps(page: Page, sections: list[dict[str, Any]]) -> list[str]:
                     problems.append(f"{selector} expected {expected!r} but has {actual!r}")
                     continue
                 actual = locator.first.input_value()
-                if _same_typed_value(expected, actual):
+                value_matches = (
+                    actual == expected
+                    if step.get("format", "text") == "text"
+                    else _same_typed_value(expected, actual)
+                )
+                if value_matches:
                     continue
                 problems.append(f"{selector} expected {expected!r} but has {actual!r}")
             elif action == "radio":
@@ -651,6 +675,86 @@ def shot(page: Page, frames_dir: Path, index: int, name: str) -> None:
     path = frames_dir / f"{index:02d}-{name}.jpeg"
     page.screenshot(path=str(path), type="jpeg", quality=90)
     logger.info("Saved frame %s", path.name)
+
+
+def _timeline_field_label(page: Page, step: dict[str, Any]) -> str:
+    """Read the visible label/row text for a field action, if available."""
+    action = str(step.get("action", ""))
+    selector = str(step.get("selector") or "")
+    if action == "radio":
+        selector = f"input[name='{step.get('name', '')}']"
+    if action not in {"type", "radio", "select", "check"} or not selector:
+        return ""
+    try:
+        locator = page.locator(selector).first
+        if locator.count() == 0:
+            return selector
+        label = locator.evaluate(
+            """el => {
+                const direct = el.getAttribute('aria-label') || el.getAttribute('placeholder');
+                if (direct) return direct.trim();
+                const labels = el.labels ? Array.from(el.labels).map(x => x.innerText.trim()).filter(Boolean) : [];
+                if (labels.length) return labels.join(' / ');
+                const row = el.closest('tr, .form-group, fieldset, .form-row, li');
+                return row ? row.innerText.replace(/\\s+/g, ' ').trim().slice(0, 180) : '';
+            }"""
+        )
+        return str(label or selector)
+    except PlaywrightError:
+        return selector
+
+
+def _timecode(seconds: float) -> str:
+    whole = max(0, int(seconds))
+    return f"{whole // 60:02d}:{whole % 60:02d}.{int((seconds - whole) * 1000):03d}"
+
+
+def _write_timeline(out_dir: Path, sections: list[dict[str, Any]]) -> None:
+    """Write machine-readable timings and a readable field transcript."""
+    payload = {
+        "schema": "cocli-demo-timeline/v1",
+        "timebase": "seconds from the first frame of demo.mp4 after login lead-in trim",
+        "sections": sections,
+    }
+    (out_dir / "demo-timeline.json").write_text(
+        json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    lines = [
+        "# Playwright Demo Screen Transcript",
+        "",
+        "Times are measured against `demo.mp4`, after its login lead-in is trimmed.",
+        "Each section records the viewport shot; field events include the visible label,",
+        "typed/selected value, and action time range. Camera movement and save transitions",
+        "are included in the section ranges.",
+        "",
+    ]
+    for section in sections:
+        lines.append(
+            f"## {_timecode(section['start_s'])}–{_timecode(section['end_s'])} "
+            f"{section['name']}"
+        )
+        heading = section.get("heading")
+        if heading:
+            lines.append(f"\nOn-screen heading: {heading}")
+        frame = section.get("frame") or {}
+        if frame.get("start") or frame.get("end"):
+            lines.append(
+                f"\nFramed from `{frame.get('start', '')}` through `{frame.get('end', '')}`."
+            )
+        if section.get("hold_ms"):
+            lines.append(f"\nAdditional frame hold: {section['hold_ms'] / 1000:.1f} seconds.")
+        events = [event for event in section.get("events", []) if event.get("field")]
+        if events:
+            lines.append("\nFields shown or acted on:")
+            for event in events:
+                value = event.get("value")
+                detail = f" — `{value}`" if value is not None else ""
+                lines.append(
+                    f"- {_timecode(event['start_s'])}–{_timecode(event['end_s'])}: "
+                    f"{event['field']}{detail}"
+                )
+        lines.append("")
+    (out_dir / "demo-transcript.md").write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
 
 
 def transcode(webm: Path, mp4: Path, lead_s: float) -> None:
@@ -697,23 +801,50 @@ def record(
     char_delay: int,
     pause_ms: int,
     pan_ms: int,
+    video_origin: float,
+    trim_offset_s: float,
 ) -> list[str]:
     """Play the shot list into an already-open profile page."""
     frames_dir = out_dir / "frames"
     settle_ms = int(form.get("settle_ms", 300))
     opening_hold = int(form.get("opening_hold_ms", 1000))
     offscreen: list[str] = []
+    def elapsed() -> float:
+        return round(max(0.0, time.perf_counter() - video_origin - trim_offset_s), 3)
+    timeline_sections: list[dict[str, Any]] = []
 
+    opening_start = elapsed()
     reset_camera(page)
     if opening_hold:
         page.wait_for_timeout(opening_hold)
     shot(page, frames_dir, 0, str(form.get("opening", {}).get("name", "whole-page")))
+    timeline_sections.append(
+        {
+            "name": str(form.get("opening", {}).get("name", "whole-page")),
+            "heading": "Form overview",
+            "start_s": opening_start,
+            "end_s": elapsed(),
+            "frame": {},
+            "events": [],
+        }
+    )
 
     checked: list[str] | None = None
     for index, section in enumerate(sections, start=1):
         name = str(section["name"])
         logger.info("Section %s", name)
         frame = section["frame"]
+        timeline_section: dict[str, Any] = {
+            "name": name,
+            "heading": str(frame.get("heading") or ""),
+            "start_s": elapsed(),
+            "frame": {
+                key: frame[key]
+                for key in ("start", "end", "selector", "column")
+                if key in frame
+            },
+            "events": [],
+        }
         # Save & Continue leaves the profile. Check the typed values first,
         # while those controls are still on the page.
         if checked is None and _section_leaves_profile(section):
@@ -733,7 +864,21 @@ def record(
             logger.info("Holding the current frame until %s is on screen", name)
         for step in section["steps"]:
             logger.info("  %s %s", step["action"], step.get("text", step.get("selector", "")))
+            action_start = elapsed()
+            field = _timeline_field_label(page, step)
             run_step(page, step, char_delay, pause_ms)
+            action_end = elapsed()
+            event: dict[str, Any] = {
+                "start_s": action_start,
+                "end_s": action_end,
+                "action": str(step["action"]),
+                "field": field,
+                "selector": str(step.get("selector") or step.get("name") or ""),
+            }
+            value = step.get("text", step.get("value"))
+            if field and value is not None:
+                event["value"] = str(value)
+            timeline_section["events"].append(event)
             # A reload or a new page drops the camera transform.
             # A detached wait stays on the current page, so the frame stays put.
             if step["action"] == "wait" and step.get("until") != "detached":
@@ -741,7 +886,14 @@ def record(
                 logger.info("Reframed %s at zoom %.2f", name, zoom)
                 if settle_ms:
                     page.wait_for_timeout(settle_ms)
+        hold_ms = int(section.get("hold_ms", 0))
+        if hold_ms > 0:
+            page.wait_for_timeout(hold_ms)
+            timeline_section["hold_ms"] = hold_ms
         shot(page, frames_dir, index, name)
+        timeline_section["end_s"] = elapsed()
+        timeline_sections.append(timeline_section)
+    _write_timeline(out_dir, timeline_sections)
     if checked is None:
         checked = verify_steps(page, sections)
     return offscreen + checked
@@ -931,6 +1083,8 @@ def record_initiative_demo(
                 char_delay=typed_delay,
                 pause_ms=typed_pause,
                 pan_ms=typed_pan,
+                video_origin=started,
+                trim_offset_s=lead_s,
             )
         finally:
             context.close()

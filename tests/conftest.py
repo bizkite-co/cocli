@@ -93,19 +93,12 @@ def _apply_test_aws_env() -> None:
 
 @pytest.fixture(autouse=True)
 def _reset_op_secret_cache():
-    """op_utils._secret_cache is a module-level, process-lifetime cache
-    (2026-09-15, to cut redundant 1Password/Windows-Hello reads within one
-    process). pytest runs the whole suite in one process, so without this
-    reset a test's mocked/fake secret for a given op:// path would leak
-    into any later test using that same literal path string - confirmed
-    live: test_get_op_secret_falls_back_to_op_read_paused and
-    test_get_op_secret_uses_linux_op_not_windows_exe both already use
-    "op://Private/AWS_Civilton_Main/aws_access_key_id"."""
-    from cocli.utils import op_utils
+    """Clear op-hello's process cache between tests to isolate mocked secrets."""
+    from op_hello import clear_cache
 
-    op_utils._secret_cache.clear()
+    clear_cache()
     yield
-    op_utils._secret_cache.clear()
+    clear_cache()
 
 
 @pytest.fixture(autouse=True)
@@ -113,8 +106,8 @@ def _block_live_1password(request):
     """Default suite must not spawn op/op.exe/credential_process (Hello).
 
     Opt out with @pytest.mark.live_1password (e2e). tests/unit/test_op_utils.py
-    exercises the CLI fallbacks with mocked subprocess and needs the real
-    function body, so it is excluded from the COCLI_DISABLE_OP short-circuit.
+    exercises the enabled reader adapter as well as COCLI_DISABLE_OP, so it
+    is excluded from the global disable switch.
     """
     path = str(getattr(request.module, "__file__", ""))
     live = request.node.get_closest_marker("live_1password") is not None

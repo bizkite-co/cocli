@@ -55,6 +55,7 @@ dependencies = [
     # Not a cocli workspace member (stations decision 0005).
     "stations",
     "gtm-telemetry-wizard",
+    "op-hello",
 ]
 
 [tool.uv.sources]
@@ -74,6 +75,8 @@ stations = { git = "https://github.com/bizkite-co/stations", subdirectory = "pyt
 # v0.1.6-v0.1.7 added `gtw auth`/`gtw accounts discover` (multi-account GA4
 # property discovery) and fixed a service-account scope-check false negative.
 gtm-telemetry-wizard = { git = "https://github.com/bizkite-co/gtm-telemetry-wizard", tag = "v0.1.7" }
+# Shared Windows Hello / 1Password secret reader; keep as a sibling checkout for local development.
+"op-hello" = { path = "../op-hello", editable = true }
 
 [project.scripts]
 cocli = "cocli.main:app"
