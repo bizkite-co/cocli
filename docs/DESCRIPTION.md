@@ -191,6 +191,7 @@ Frictionless Data for schema declaration; content-addressed filenames for idempo
 - ADR-012 → ADR-013 — Distributed filesystem index → deterministic hash-sharded index
 - ADR-014 — Org, branch, and person relationships (`adr/014-org-branch-person-relationships.md`)
 - ADR-015 — Draft: Postgres interface over stations (`adr/015-postgres-interface-over-stations/README.md`)
+- ADR-016 — W3C ORG, Schema.org, and vCard Person-Corp Relational Ontology (`adr/016-w3c-org-person-corp-ontology.md`) and JSON Schema (`_schema/ontology/org-person-corp.schema.json`)
 - `wal-strategy.md` — WAL pattern and compaction
 - `architecture/compaction-and-checkpointing.md` — checkpoint layer and hybrid reads
 - `architecture/system-map.md` — execution domains and process-phase nomenclature

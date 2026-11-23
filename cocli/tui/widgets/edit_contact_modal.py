@@ -69,7 +69,15 @@ class EditContactModal(ModalScreen[bool]):
         person = Person.get(self.person_slug)
         name = str(person.name) if person and person.name else ""
         email = str(person.email) if person and person.email else ""
+        alt_emails = (
+            ", ".join(str(e) for e in person.alternate_emails)
+            if person and person.alternate_emails
+            else ""
+        )
         phone = render_phone(person.phone) if person and person.phone else ""
+        work_phone = render_phone(person.work_phone) if person and person.work_phone else ""
+        mobile_phone = render_phone(person.mobile_phone) if person and person.mobile_phone else ""
+        department = person.department if person and person.department else ""
         role = person.role if person and person.role else ""
         profile_url = person.profile_url if person and person.profile_url else ""
 
@@ -82,8 +90,20 @@ class EditContactModal(ModalScreen[bool]):
                 yield Label("Email", classes="field-label")
                 yield CocliInput(value=email, id="edit_contact_email")
 
+                yield Label("Alternate Emails (comma-separated)", classes="field-label")
+                yield CocliInput(value=alt_emails, id="edit_contact_alternate_emails")
+
                 yield Label("Phone", classes="field-label")
                 yield CocliInput(value=phone, id="edit_contact_phone")
+
+                yield Label("Work Phone (p)", classes="field-label")
+                yield CocliInput(value=work_phone, id="edit_contact_work_phone")
+
+                yield Label("Mobile Phone (c)", classes="field-label")
+                yield CocliInput(value=mobile_phone, id="edit_contact_mobile_phone")
+
+                yield Label("Department / Org Unit", classes="field-label")
+                yield CocliInput(value=department, id="edit_contact_department")
 
                 yield Label("Role", classes="field-label")
                 yield CocliInput(value=role, id="edit_contact_role")
@@ -129,7 +149,12 @@ class EditContactModal(ModalScreen[bool]):
         data = person.model_dump(exclude_none=True)
         data["name"] = _field("#edit_contact_name")
         data["email"] = _field("#edit_contact_email")
+        raw_alts = _field("#edit_contact_alternate_emails") or ""
+        data["alternate_emails"] = [e.strip() for e in raw_alts.split(",") if e.strip()]
         data["phone"] = _field("#edit_contact_phone")
+        data["work_phone"] = _field("#edit_contact_work_phone")
+        data["mobile_phone"] = _field("#edit_contact_mobile_phone")
+        data["department"] = _field("#edit_contact_department")
         data["role"] = _field("#edit_contact_role")
         data["profile_url"] = _field("#edit_contact_profile_url")
         for field_name, _label in SOCIAL_URL_FIELDS:

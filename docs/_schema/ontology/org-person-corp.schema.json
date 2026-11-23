@@ -1,0 +1,297 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/bizkite-co/cocli/docs/_schema/ontology/org-person-corp.schema.json",
+  "title": "Cocli Organization, Branch, Department, and Person-Corp Ontology",
+  "description": "Canonical JSON Schema (Draft 2020-12) formalizing cocli's relational person-corp ontology grounded in W3C Organization Ontology (vocab-org), Schema.org, and IETF vCard (RFC 6350). See ADR-014 and ADR-016.",
+  "type": "object",
+  "$defs": {
+    "OrgClassification": {
+      "title": "Organization Classification",
+      "description": "W3C ORG and Schema.org classification of an organization record.",
+      "type": "string",
+      "enum": [
+        "formalOrganization",
+        "organizationalUnit",
+        "department"
+      ],
+      "x-jsonld-mapping": {
+        "formalOrganization": "http://www.w3.org/ns/org#FormalOrganization",
+        "organizationalUnit": "http://www.w3.org/ns/org#OrganizationalUnit",
+        "department": "https://schema.org/department"
+      }
+    },
+    "RelationshipPredicate": {
+      "title": "Relationship Predicate",
+      "description": "Closed vocabulary of predicates for RelationshipRecord in wal/relationships/ (ADR-014, ADR-016).",
+      "type": "string",
+      "enum": [
+        "parentOrganization",
+        "department",
+        "hasSite",
+        "worksFor",
+        "membership",
+        "usesEmailService",
+        "usesTechnology"
+      ],
+      "x-jsonld-mapping": {
+        "parentOrganization": "https://schema.org/parentOrganization",
+        "department": "https://schema.org/department",
+        "hasSite": "http://www.w3.org/ns/org#hasSite",
+        "worksFor": "https://schema.org/worksFor",
+        "membership": "http://www.w3.org/ns/org#Membership",
+        "usesEmailService": "https://schema.org/knowsAbout",
+        "usesTechnology": "https://schema.org/knowsAbout"
+      }
+    },
+    "ContactPoint": {
+      "title": "ContactPoint",
+      "description": "Typed communication channel (Schema.org ContactPoint + IETF vCard RFC 6350).",
+      "type": "object",
+      "x-jsonld-type": "https://schema.org/ContactPoint",
+      "properties": {
+        "contactType": {
+          "type": "string",
+          "enum": ["work", "mobile", "switchboard", "email_primary", "email_alias"],
+          "x-vcard-mapping": {
+            "work": "TEL;TYPE=work,voice",
+            "mobile": "TEL;TYPE=cell,voice",
+            "switchboard": "TEL;TYPE=main,voice",
+            "email_primary": "EMAIL;TYPE=work,pref",
+            "email_alias": "EMAIL;TYPE=work"
+          }
+        },
+        "telephone": {
+          "type": "string",
+          "x-jsonld-predicate": "https://schema.org/telephone"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "x-jsonld-predicate": "https://schema.org/email"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Organization": {
+      "title": "Sovereign Organization (Company / Branch / Department)",
+      "description": "Sovereign company record stored at companies/<slug>/_index.md.",
+      "type": "object",
+      "x-jsonld-type": "http://www.w3.org/ns/org#Organization",
+      "required": ["slug", "name"],
+      "properties": {
+        "slug": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+$",
+          "description": "Primary key and directory name under companies/<slug>/."
+        },
+        "name": {
+          "type": "string",
+          "x-jsonld-predicate": "https://schema.org/name"
+        },
+        "org_class": {
+          "$ref": "#/$defs/OrgClassification"
+        },
+        "domain": {
+          "type": ["string", "null"],
+          "description": "Foreign key to domains/<domain>/_index.md."
+        },
+        "type": {
+          "type": "string",
+          "default": "N/A",
+          "description": "Commercial relationship status (e.g. Client, Prospect, N/A)."
+        },
+        "street_address": {
+          "type": ["string", "null"],
+          "x-jsonld-predicate": "https://schema.org/streetAddress"
+        },
+        "city": {
+          "type": ["string", "null"],
+          "x-jsonld-predicate": "https://schema.org/addressLocality"
+        },
+        "state": {
+          "type": ["string", "null"],
+          "x-jsonld-predicate": "https://schema.org/addressRegion"
+        },
+        "zip_code": {
+          "type": ["string", "null"],
+          "x-jsonld-predicate": "https://schema.org/postalCode"
+        },
+        "country": {
+          "type": ["string", "null"],
+          "x-jsonld-predicate": "https://schema.org/addressCountry"
+        },
+        "phone_number": {
+          "type": ["string", "null"],
+          "x-jsonld-predicate": "https://schema.org/telephone",
+          "x-vcard-type": "TEL;TYPE=main,voice"
+        },
+        "website_url": {
+          "type": ["string", "null"],
+          "x-jsonld-predicate": "https://schema.org/url"
+        },
+        "tags": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "campaigns": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "Person": {
+      "title": "Sovereign Person",
+      "description": "Sovereign person record stored at people/<slug>/<slug>.md.",
+      "type": "object",
+      "x-jsonld-type": "https://schema.org/Person",
+      "required": ["slug"],
+      "properties": {
+        "slug": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+$",
+          "description": "Primary key and directory name under people/<slug>/."
+        },
+        "name": {
+          "type": ["string", "null"],
+          "x-jsonld-predicate": "https://schema.org/name"
+        },
+        "role": {
+          "type": ["string", "null"],
+          "description": "Job title or functional role (e.g. 'Director of Data and Development'). Never overload with department name.",
+          "x-jsonld-predicate": "https://schema.org/jobTitle"
+        },
+        "department": {
+          "type": ["string", "null"],
+          "description": "Organizational unit or department name (e.g. 'IT').",
+          "x-jsonld-predicate": "https://schema.org/department"
+        },
+        "company_name": {
+          "type": ["string", "null"],
+          "description": "Display name of primary organization. Canonical relational link lives in RelationshipRecord (worksFor)."
+        },
+        "email": {
+          "type": ["string", "null"],
+          "format": "email",
+          "description": "Primary canonical email address (vCard EMAIL;TYPE=work,pref).",
+          "x-jsonld-predicate": "https://schema.org/email",
+          "x-vcard-type": "EMAIL;TYPE=work,pref"
+        },
+        "alternate_emails": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "email"
+          },
+          "description": "Secondary or alias email addresses (e.g. .net vs .com domain aliases).",
+          "x-vcard-type": "EMAIL;TYPE=work"
+        },
+        "phone": {
+          "type": ["string", "null"],
+          "description": "Primary dialable phone number.",
+          "x-jsonld-predicate": "https://schema.org/telephone"
+        },
+        "work_phone": {
+          "type": ["string", "null"],
+          "description": "Direct office/desk phone from email signature ('p' / 'o' / 'd').",
+          "x-jsonld-predicate": "https://schema.org/telephone",
+          "x-vcard-type": "TEL;TYPE=work,voice"
+        },
+        "mobile_phone": {
+          "type": ["string", "null"],
+          "description": "Mobile/cell phone from email signature ('c' / 'm').",
+          "x-jsonld-predicate": "https://schema.org/telephone",
+          "x-vcard-type": "TEL;TYPE=cell,voice"
+        },
+        "profile_url": {
+          "type": ["string", "null"],
+          "x-jsonld-predicate": "https://schema.org/url"
+        },
+        "linkedin_url": {
+          "type": ["string", "null"],
+          "x-jsonld-predicate": "https://schema.org/sameAs"
+        },
+        "tags": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "RelationshipRecord": {
+      "title": "Person-Corp / Org Relationship Fact (org:Membership)",
+      "description": "Append-only USV record in wal/relationships/{period}_{writer}.usv representing an org hierarchy edge, person-corp employment membership, or provenance-backed observation.",
+      "type": "object",
+      "x-jsonld-type": "http://www.w3.org/ns/org#Membership",
+      "required": [
+        "relationship_id",
+        "timestamp",
+        "node_id",
+        "campaign_name",
+        "subject_type",
+        "subject",
+        "predicate",
+        "object_type",
+        "object_key",
+        "is_primary"
+      ],
+      "properties": {
+        "relationship_id": {
+          "type": "string",
+          "description": "LWW fold key for instance relationships (stint-preserving)."
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "ISO-8601 UTC write timestamp (fold version)."
+        },
+        "node_id": {
+          "type": "string"
+        },
+        "campaign_name": {
+          "type": "string"
+        },
+        "subject_type": {
+          "type": "string",
+          "enum": ["company", "person", "literal", "blob"]
+        },
+        "subject": {
+          "type": "string",
+          "description": "Slug of the subject entity (e.g. person slug 'kenny-melton' or child branch slug)."
+        },
+        "predicate": {
+          "$ref": "#/$defs/RelationshipPredicate"
+        },
+        "object_type": {
+          "type": "string",
+          "enum": ["company", "person", "literal", "blob"]
+        },
+        "object_key": {
+          "type": "string",
+          "description": "Slug or literal key of the target object (e.g. parent company slug 'higginbotham')."
+        },
+        "started_at": {
+          "type": "string",
+          "x-jsonld-predicate": "http://www.w3.org/ns/org#memberDuring"
+        },
+        "ended_at": {
+          "type": "string",
+          "x-jsonld-predicate": "http://www.w3.org/ns/org#memberDuring"
+        },
+        "is_primary": {
+          "type": "boolean"
+        },
+        "source": {
+          "type": "string",
+          "description": "Who asserted the fact (e.g. 'email_signature', 'manual', 'dig MX')."
+        },
+        "method": {
+          "type": "string",
+          "description": "How the fact was observed or role context (e.g. 'osint', 'it-department', 'reorganization')."
+        },
+        "observed_at": {
+          "type": "string",
+          "description": "ISO date when the fact was observed in the world."
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

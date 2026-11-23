@@ -176,6 +176,18 @@ def _record_contact_tags(
         logger.warning("cannot read contacts for %s: %s", company_dir.name, exc)
 
 
+def _has_child_units(company_dir: Path) -> bool:
+    """True when this company has open child organizational units (units/ symlinks)."""
+    units = company_dir / "units"
+    if not units.is_dir():
+        return False
+    try:
+        with os.scandir(units) as it:
+            return any(entry.is_symlink() for entry in it)
+    except OSError:
+        return False
+
+
 def _tags_with_inheritance(own: list[str], inherited: list[str]) -> list[str]:
     """Union of tags stored on the person and tags of linked companies."""
     merged = list(own)
@@ -204,8 +216,10 @@ def build_cache(campaign: Optional[str] = None) -> None:
                         continue
 
                     meta = _fast_extract_metadata(idx_path)
-                    tags = meta.get("tags", [])
+                    tags = list(meta.get("tags", []))
                     _record_contact_tags(Path(entry.path), tags, inherited_tags)
+                    if _has_child_units(Path(entry.path)) and "hq" not in tags:
+                        tags.append("hq")
                     if campaign and campaign not in tags:
                         continue
 

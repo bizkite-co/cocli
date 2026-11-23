@@ -1944,6 +1944,8 @@ class CompanyDetail(MarkPrefixMixin, Container):
         row_data = table.get_row_at(row_idx)
         field_name = str(row_data[0])
         current_value = str(row_data[1])
+        if field_name == "Name" and current_value.endswith(" (HQ)"):
+            current_value = current_value[:-5]
         if current_value == "None" or current_value == "N/A":
             current_value = ""
         field_map = {
@@ -2075,7 +2077,13 @@ class CompanyDetail(MarkPrefixMixin, Container):
         website_data = self.company_data.get("website_data")
         enrichment_mtime = self.company_data.get("enrichment_mtime")
 
-        self.info_table.add_row("Name", escape(str(c.get("name", "Unknown"))))
+        name_str = escape(str(c.get("name", "Unknown")))
+        if "hq" in tags or "headquarters" in tags:
+            name_cell: Any = Text(str(c.get("name", "Unknown")))
+            name_cell.append(" (HQ)", style="bold cyan")
+        else:
+            name_cell = name_str
+        self.info_table.add_row("Name", name_cell)
 
         # Rating & Reviews (Always shown)
         rating = c.get("average_rating")

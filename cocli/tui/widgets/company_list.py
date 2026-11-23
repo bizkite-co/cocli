@@ -616,7 +616,14 @@ class CompanyList(MarkPrefixMixin, CocliPanel):
             for item in self.filtered_fz_items:
                 item_name = str(item.name) if item.name else ""
                 style = _to_call_row_style(item.to_call_callback_at) if is_to_call_view else None
-                label_renderable: Any = Text(item_name, style=style) if style else item_name
+                item_tags = item.tags or []
+                is_hq = "hq" in item_tags or "headquarters" in item_tags
+                if is_hq:
+                    label_text = Text(item_name, style=style or "")
+                    label_text.append(" (HQ)", style="bold cyan")
+                    label_renderable: Any = label_text
+                else:
+                    label_renderable = Text(item_name, style=style) if style else item_name
                 new_items.append(
                     ListItem(Label(label_renderable, markup=False), name=item_name)
                 )

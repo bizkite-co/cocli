@@ -78,3 +78,53 @@ async def test_company_list_no_extra_quotes():
         assert displayed_text == lead_name
         assert not displayed_text.startswith('"')
         assert not displayed_text.endswith('"')
+
+
+@pytest.mark.asyncio
+async def test_company_list_shows_hq_indicator_in_cyan():
+    """Companies with 'hq' or 'headquarters' tag render '(HQ)' in bold cyan."""
+    from rich.text import Text
+
+    app = CocliApp(auto_show=False)
+    mock_results = [
+        SearchResult(
+            type="company",
+            name="Higginbotham",
+            slug="higginbotham",
+            display="Higginbotham",
+            unique_id="higginbotham",
+            tags=["client", "hq", "roadmap"],
+        ),
+        SearchResult(
+            type="company",
+            name="Higginbotham - Austin Somers",
+            slug="higginbotham-austin-somers",
+            display="Higginbotham - Austin Somers",
+            unique_id="higginbotham-austin-somers",
+            tags=["client", "roadmap"],
+        ),
+    ]
+    app.services.search_service = MagicMock(return_value=mock_results)
+    app.services.sync_search = True
+
+    async with app.run_test() as driver:
+        await driver.press("space")
+        await driver.pause(0.1)
+        await driver.press("c")
+
+        company_list_widget = await wait_for_widget(driver, CompanyList)
+        list_view = company_list_widget.query_one("#company_list_view", ListView)
+        assert len(list_view.children) == 2
+
+        hq_label = list_view.children[0].query_one(Label)
+        branch_label = list_view.children[1].query_one(Label)
+
+        hq_renderable = hq_label._Static__content
+        branch_renderable = branch_label._Static__content
+
+        assert isinstance(hq_renderable, Text)
+        assert hq_renderable.plain == "Higginbotham (HQ)"
+        assert any(span.style == "bold cyan" for span in hq_renderable.spans)
+        assert not isinstance(branch_renderable, Text)
+        assert branch_renderable == "Higginbotham - Austin Somers"
+

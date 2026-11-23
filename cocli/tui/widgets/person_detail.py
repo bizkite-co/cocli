@@ -75,10 +75,20 @@ class PersonDetail(CocliPanel, can_focus=True):
         description_parts = [f"# {self.person.name}"]
         if self.person.email:
             description_parts.append(f"**Email:** {self.person.email}")
+        if self.person.alternate_emails:
+            description_parts.append(
+                f"**Alternate Emails:** {', '.join(str(e) for e in self.person.alternate_emails)}"
+            )
         if self.person.phone:
             description_parts.append(f"**Phone:** {render_phone(self.person.phone)}")
+        if self.person.work_phone:
+            description_parts.append(f"**Work Phone:** {render_phone(self.person.work_phone)}")
+        if self.person.mobile_phone:
+            description_parts.append(f"**Mobile Phone:** {render_phone(self.person.mobile_phone)}")
         if self.person.company_name:
             description_parts.append(f"**Company:** {self.person.company_name}")
+        if self.person.department:
+            description_parts.append(f"**Department:** {self.person.department}")
         if self.person.role:
             description_parts.append(f"**Role:** {self.person.role}")
         if self.person.profile_url:

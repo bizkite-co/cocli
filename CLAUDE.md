@@ -236,11 +236,30 @@ Relevant commands: `cocli render` outputs to the web directory for static deploy
 
 - **ADR-001:** From-Model-to-Model transformation pattern (`docs/adr/from-model-to-model.md`)
 - **ADR-002:** Docker worker stability and hot-patching (`docs/adr/docker-worker-stability.md`)
+- **ADR-014:** Org, branch, and person relationships (`docs/adr/014-org-branch-person-relationships.md`)
+- **ADR-016:** W3C ORG, Schema.org, and vCard Person-Corp Relational Ontology (`docs/adr/016-w3c-org-person-corp-ontology.md`)
+- **Org/Person-Corp JSON Schema:** Canonical ontology schema (`docs/_schema/ontology/org-person-corp.schema.json`)
 - **Index Intermediates:** Search index creation pattern (`docs/data-management/INDEX-INTERMEDIATES.md`)
 - **Test Plan:** Comprehensive testing strategy (`docs/development/test-plan.md`)
 - **Architecture:** Application structure and design (`docs/architecture/structure.md`)
 
 See `docs/README.md` for the full documentation index.
+
+### Org, Branch, Department, and Person-Corp Ontology (ADR-014 & ADR-016)
+
+- **Sovereign Entities:** Companies (`companies/<slug>/_index.md`), People (`people/<slug>/<slug>.md`), and Domains (`domains/<domain>/_index.md`) are sovereign records. Never create `<Company> - <Person>` pseudo-company folders for individual employees.
+- **Organization Classifications (`Company.org_class`):**
+  - `formalOrganization` (`org:FormalOrganization`): Legal entity / corporate headquarters (e.g., `companies/higginbotham`, displayed with a cyan `(HQ)` badge in the TUI).
+  - `organizationalUnit` (`org:OrganizationalUnit`): Branch office with its own address/phone/staff, linked via `parentOrganization` in `wal/relationships/`.
+  - `department` (`schema:department`): Functional department unit (e.g., `IT`).
+- **Department vs. Role on `Person`:**
+  - `Person.department` stores the organizational unit (`"IT"`).
+  - `Person.role` stores the formal job title (`"Director of Data and Development"`). Never overload `Person.role` with a department name.
+- **Typed Contact Points (`ContactPoint` / vCard):**
+  - `Person.work_phone` (`p` in email signatures, work direct line), `Person.mobile_phone` (`c` in email signatures, cell phone), and `Person.phone` (default dialable line).
+  - `Person.email` (canonical primary email) and `Person.alternate_emails` (secondary domain aliases, e.g., `.net` vs `.com`).
+- **Person-Corp Relational Join (`RELATIONSHIP_JOURNAL`):**
+  - Stored as append-only USV records in `wal/relationships/{period}_{writer}.usv` (`cocli/core/relationship_log.py`) and materialized into `companies/<slug>/org.md`, `units/`, and `contacts/` symlinks via `publish_relationship_journal` (`cocli/application/relationship_present.py`).
 
 ## Deployment and Scripts
 

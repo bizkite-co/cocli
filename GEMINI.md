@@ -154,3 +154,19 @@ To maintain a production-ready system as schemas evolve across different campaig
 - **The Rule of Two**: The moment code requires `isinstance()` checks or `getattr()` guards to handle two or more similar models (e.g., Prospect vs Venue, Meeting vs Event), you MUST implement a `typing.Protocol`.
 - **Interface Stability**: Always type-hint services and UI components with Protocols (e.g., `GoogleMapsPlaceProtocol`) rather than concrete classes. This ensures polymorphism without model bloat.
 - **Mock Safety**: When using narrow, strictly validated types (like `PlaceID`), ensure they include a `BeforeValidator` to gracefully handle `MagicMock` objects in the test suite.
+
+### Org, Branch, Department, and Person-Corp Ontology (ADR-014 & ADR-016)
+- **Canonical Ontology & Schema**: See `docs/adr/014-org-branch-person-relationships.md`, `docs/adr/016-w3c-org-person-corp-ontology.md`, and `docs/_schema/ontology/org-person-corp.schema.json`.
+- **Sovereign Entities**: Companies (`companies/<slug>/_index.md`), People (`people/<slug>/<slug>.md`), and Domains (`domains/<domain>/_index.md`) are sovereign records. Never create `<Company> - <Person>` pseudo-company folders for employees.
+- **Organization Classification (`Company.org_class`)**: `formalOrganization` (corporate entity / HQ, badged with cyan `(HQ)` in TUI), `organizationalUnit` (regional branch office), or `department` (functional unit).
+- **Department vs. Role (`Person`)**: Store organizational unit names (e.g. `"IT"`) in `Person.department` and job titles (e.g. `"Director of Data and Development"`) in `Person.role`.
+- **Typed Contact Points (Email Signatures / vCard)**: Store work direct phone (`p`) in `Person.work_phone`, mobile/cell phone (`c`) in `Person.mobile_phone`, default dial phone in `Person.phone`, primary email (`e`) in `Person.email`, and secondary domain aliases in `Person.alternate_emails`.
+- **Person-Corp Relationship Journal**: Append `worksFor`, `membership`, `parentOrganization`, and `department` facts to `wal/relationships/` via `open_relationship_log()` and materialize `org.md`, `units/`, and `contacts/` symlinks via `publish_relationship_journal()`.
+
+### Org, Branch, Department, and Person-Corp Ontology (ADR-014 & ADR-016)
+- **Canonical Ontology & Schema**: See `docs/adr/014-org-branch-person-relationships.md`, `docs/adr/016-w3c-org-person-corp-ontology.md`, and `docs/_schema/ontology/org-person-corp.schema.json`.
+- **Sovereign Entities**: Companies (`companies/<slug>/_index.md`), People (`people/<slug>/<slug>.md`), and Domains (`domains/<domain>/_index.md`) are sovereign records. Never create `<Company> - <Person>` pseudo-company folders for employees.
+- **Organization Classification (`Company.org_class`)**: `formalOrganization` (corporate entity / HQ, badged with cyan `(HQ)` in TUI), `organizationalUnit` (regional branch office), or `department` (functional unit).
+- **Department vs. Role (`Person`)**: Store organizational unit names (e.g. `"IT"`) in `Person.department` and job titles (e.g. `"Director of Data and Development"`) in `Person.role`.
+- **Typed Contact Points (Email Signatures / vCard)**: Store work direct phone (`p`) in `Person.work_phone`, mobile/cell phone (`c`) in `Person.mobile_phone`, default dial phone in `Person.phone`, primary email (`e`) in `Person.email`, and secondary domain aliases in `Person.alternate_emails`.
+- **Person-Corp Relationship Journal**: Append `worksFor`, `membership`, `parentOrganization`, and `department` facts to `wal/relationships/` via `open_relationship_log()` and materialize `org.md`, `units/`, and `contacts/` symlinks via `publish_relationship_journal()`.

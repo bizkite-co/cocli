@@ -146,8 +146,13 @@ class CompanyPreview(CocliPanel):
                     )
                 )
 
+        is_hq = "hq" in company.tags or "headquarters" in company.tags
+        name_display = f"[b]{escape(str(company.name) if company.name else '')}[/b]"
+        if is_hq:
+            name_display += " [bold cyan](HQ)[/bold cyan]"
+
         preview_widgets = testimonial_widgets + [
-            Static(f"Name: [b]{escape(str(company.name) if company.name else '')}[/b]"),
+            Static(f"Name: {name_display}"),
             Static(
                 f"[b]Domain:[/b] [cyan]{escape(str(company.domain))}[/cyan]"
                 if company.domain

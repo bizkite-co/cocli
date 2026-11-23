@@ -62,6 +62,7 @@ class Company(BaseModel):
     name: OptionalCompanyName
     domain: Optional[str] = None
     type: str = "N/A"
+    org_class: Optional[str] = None
     tags: list[str] = Field(default_factory=list)
     campaigns: list[str] = Field(default_factory=list)
     slug: CompanySlug

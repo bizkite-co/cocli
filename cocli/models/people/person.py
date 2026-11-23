@@ -46,9 +46,13 @@ def _read_person_frontmatter(person_file: Path) -> Optional[dict[str, Any]]:
 class Person(BaseModel):
     name: OptionalCompanyName = None
     email: Optional[EmailAddress] = None
+    alternate_emails: list[EmailAddress] = Field(default_factory=list)
     phone: OptionalPhone = None
+    work_phone: OptionalPhone = None
+    mobile_phone: OptionalPhone = None
     company_name: OptionalCompanyName = None  # Added to link person to company
     role: Optional[str] = None
+    department: Optional[str] = None
     tags: list[str] = Field(default_factory=list)
     slug: str # Changed from Optional[str] to str
 
@@ -228,17 +232,24 @@ class Person(BaseModel):
         
         # Sync with Email Index
         campaign_name = get_campaign()
-        if campaign_name and self.email:
+        emails_to_sync: list[EmailAddress] = []
+        if self.email:
+            emails_to_sync.append(self.email)
+        for alt in self.alternate_emails or []:
+            if alt and alt not in emails_to_sync:
+                emails_to_sync.append(alt)
+        if campaign_name and emails_to_sync:
             try:
                 index_manager = EmailIndexManager(campaign_name)
-                entry = EmailEntry(
-                    email=self.email,
-                    domain=self.email.split("@")[-1] if "@" in self.email else "unknown",
-                    company_slug=None, 
-                    source="person_save",
-                    found_at=datetime.now(UTC),
-                    tags=self.tags
-                )
-                index_manager.add_email(entry)
+                for email_val in emails_to_sync:
+                    entry = EmailEntry(
+                        email=email_val,
+                        domain=email_val.split("@")[-1] if "@" in email_val else "unknown",
+                        company_slug=None,
+                        source="person_save",
+                        found_at=datetime.now(UTC),
+                        tags=self.tags,
+                    )
+                    index_manager.add_email(entry)
             except Exception as e:
                 logger.error(f"Error syncing email for person {self.name} to index: {e}")
