@@ -6,11 +6,12 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Optional
 
-from cocli.application.company_service import find_company_by_phone
+from cocli.application.company_service import find_company_and_person_by_phone
 from cocli.application.sms_service import parse_sms_datetime
 from cocli.core.paths import paths
 from cocli.models.companies.call_note import CallNote
 from cocli.models.companies.note import Note
+from cocli.models.people.person import Person
 from cocli.models.phone import format_us_phone
 from cocli.utils.calling_provider import (
     TwilioBridgeCallingProvider,
@@ -150,10 +151,12 @@ def sync_twilio_recordings(
             continue
 
         prospect_phone = _prospect_leg_phone(resolved_provider, parent_sid)
-        target_slug = (
-            find_company_by_phone(prospect_phone, campaign_name=campaign_name)
+        target_slug, matched_person_slug = (
+            find_company_and_person_by_phone(
+                prospect_phone, campaign_name=campaign_name
+            )
             if prospect_phone
-            else None
+            else (None, None)
         )
 
         if not target_slug:
@@ -165,6 +168,12 @@ def sync_twilio_recordings(
                 prospect_phone or "(unknown number)",
             )
             continue
+
+        matched_contact_name: Optional[str] = None
+        if matched_person_slug:
+            matched_person = Person.get(matched_person_slug)
+            if matched_person and matched_person.name:
+                matched_contact_name = str(matched_person.name)
 
         company_dir = paths.companies.entry(target_slug).path
         notes_dir = company_dir / "notes"
@@ -208,6 +217,8 @@ def sync_twilio_recordings(
                 recording_sid=recording_sid,
                 duration_seconds=duration_seconds,
                 recording_path=f"recordings/{recording_sid}.wav",
+                contact_name=matched_contact_name,
+                person_slug=matched_person_slug,
             )
             written_path = call_note.to_file(notes_dir)
 

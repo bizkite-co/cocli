@@ -140,7 +140,12 @@ Data integrity is enforced via Frictionless Data schemas:
 
 See `docs/data-management/DIRECTORY-DATA-STRUCTURE.md` and `docs/_schema/traceability.md`.
 
-### Known Issues
+### Known Issues and Architectural Constraints
+
+#### AWS S3 Sync Rules
+- **FOCUSSED SYNC ONLY**: Only run S3 sync on the smallest path branch folder that you have made changes on (e.g., `aws s3 sync data/companies/higginbotham/ s3://<bucket>/companies/higginbotham/` and `aws s3 sync data/wal/relationships/ s3://<bucket>/wal/relationships/`). Never run an unscoped root `aws s3 sync` during targeted migrations.
+- **SYNC INDEX/QUEUE SCHEMAS AFTER CHANGES**: Change the code and deploy it, then change the schemas locally, AND THEN PUSH CHANGES.
+- **SYNC PUSH DELETE**: If you clean up a data migration locally (such as retiring a `<company>-<person>` pseudo-company directory or purging a phantom company directory), push that cleanup/deletion to S3 ASAP (`aws s3 rm --recursive s3://<bucket>/companies/<retired-slug>/`). The code must already be updated to handle the change and deployed; otherwise `cocli smart-sync companies` will resurrect deleted folders from S3 as zombies.
 
 **AWS Fargate + Google Maps Scraping:** Google Maps conclusively blocks Fargate IP ranges. Use Raspberry Pi workers for Google Maps detail tasks; Fargate is suitable for general website enrichment only.
 

@@ -118,9 +118,10 @@ The project uses `pytest` and `pytest-bdd` for testing.
 
 ### AWS S3 Sync
 
-* **FOCUSSED SYNC ONLY***: Only run S3 sync on the smallest path branch folder that you have made changes on. 
+* **FOCUSSED SYNC ONLY**: Only run S3 sync on the smallest path branch folder that you have made changes on (e.g., `companies/<slug>/`, `people/<slug>/`, `wal/relationships/`).
 * **SYNC INDEX/QUEUE SCHEMAS AFTER CHANGES**: Change the code and deploy it, then change the schemas locally, AND THEN PUSH CHANGES.
-* **SYNC PUSH DELETE**: If you cleanup a data migration locally, push that cleanup to S3 ASAP. The could should already be updated to handle the change, and deployed.
+* **SYNC PUSH DELETE**: If you clean up a data migration locally (e.g., retiring a `<company>-<person>` pseudo-company directory or removing a phantom company folder), push that cleanup/deletion to S3 ASAP (`aws s3 rm --recursive s3://<bucket>/companies/<retired-slug>/`) so `cocli smart-sync companies` does not resurrect deleted directories. The code should already be updated to handle the change, and deployed.
+* See `docs/data-management/distributed-update-propagation.md` for the full 4-layer distributed migration protocol and test strategy.
 
 ### Google Maps Data Center IP Blocking (Conclusive)
 We have conclusively identified that Google Maps blocks or heavily throttles requests from AWS Fargate IP ranges.
@@ -162,11 +163,4 @@ To maintain a production-ready system as schemas evolve across different campaig
 - **Department vs. Role (`Person`)**: Store organizational unit names (e.g. `"IT"`) in `Person.department` and job titles (e.g. `"Director of Data and Development"`) in `Person.role`.
 - **Typed Contact Points (Email Signatures / vCard)**: Store work direct phone (`p`) in `Person.work_phone`, mobile/cell phone (`c`) in `Person.mobile_phone`, default dial phone in `Person.phone`, primary email (`e`) in `Person.email`, and secondary domain aliases in `Person.alternate_emails`.
 - **Person-Corp Relationship Journal**: Append `worksFor`, `membership`, `parentOrganization`, and `department` facts to `wal/relationships/` via `open_relationship_log()` and materialize `org.md`, `units/`, and `contacts/` symlinks via `publish_relationship_journal()`.
-
-### Org, Branch, Department, and Person-Corp Ontology (ADR-014 & ADR-016)
-- **Canonical Ontology & Schema**: See `docs/adr/014-org-branch-person-relationships.md`, `docs/adr/016-w3c-org-person-corp-ontology.md`, and `docs/_schema/ontology/org-person-corp.schema.json`.
-- **Sovereign Entities**: Companies (`companies/<slug>/_index.md`), People (`people/<slug>/<slug>.md`), and Domains (`domains/<domain>/_index.md`) are sovereign records. Never create `<Company> - <Person>` pseudo-company folders for employees.
-- **Organization Classification (`Company.org_class`)**: `formalOrganization` (corporate entity / HQ, badged with cyan `(HQ)` in TUI), `organizationalUnit` (regional branch office), or `department` (functional unit).
-- **Department vs. Role (`Person`)**: Store organizational unit names (e.g. `"IT"`) in `Person.department` and job titles (e.g. `"Director of Data and Development"`) in `Person.role`.
-- **Typed Contact Points (Email Signatures / vCard)**: Store work direct phone (`p`) in `Person.work_phone`, mobile/cell phone (`c`) in `Person.mobile_phone`, default dial phone in `Person.phone`, primary email (`e`) in `Person.email`, and secondary domain aliases in `Person.alternate_emails`.
-- **Person-Corp Relationship Journal**: Append `worksFor`, `membership`, `parentOrganization`, and `department` facts to `wal/relationships/` via `open_relationship_log()` and materialize `org.md`, `units/`, and `contacts/` symlinks via `publish_relationship_journal()`.
+- **Person-Attributed Activity History**: Stamp `person_slug` on `CallNote`, `EmailNote`, `Meeting`, and `Note` files stored under `companies/<org-slug>/{notes,meetings}/` so multi-person corporate accounts preserve individual contact attribution.

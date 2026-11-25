@@ -102,9 +102,13 @@ def _fast_extract_metadata(index_path: Path) -> dict[str, Any]:
         if m:
             data["email"] = m.group(1).strip()
 
-        m = re.search(r"^phone(?:_number)?:\s*(.*)$", content, re.MULTILINE)
-        if m:
-            data["phone"] = m.group(1).strip().strip('"').strip("'")
+        for phone_key in ("phone(?:_number)?", "work_phone", "mobile_phone"):
+            m = re.search(rf"^{phone_key}:\s*(.*)$", content, re.MULTILINE)
+            if m:
+                val = m.group(1).strip().strip('"').strip("'")
+                if val and val.lower() not in ("null", "none"):
+                    data["phone"] = val
+                    break
 
         m = re.search(r"^average_rating:\s*(.*)$", content, re.MULTILINE)
         if m and m.group(1).strip().lower() not in ("", "null", "none"):

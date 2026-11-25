@@ -25,6 +25,7 @@ class EmailNote(BaseModel):
     to_addresses: list[str] = Field(default_factory=list)
     date: Optional[datetime] = None
     message_id: Optional[str] = None
+    person_slug: Optional[str] = None
     content: str
 
     model_config = ConfigDict(
@@ -58,6 +59,8 @@ class EmailNote(BaseModel):
             frontmatter_data["date"] = dt_iso
         if self.message_id:
             frontmatter_data["message_id"] = self.message_id
+        if self.person_slug:
+            frontmatter_data["person_slug"] = self.person_slug
 
         frontmatter = yaml.dump(
             frontmatter_data, sort_keys=False, default_flow_style=False, allow_unicode=True
@@ -120,6 +123,7 @@ class EmailNote(BaseModel):
                 to_addrs = [str(to_raw)]
 
             message_id = frontmatter_data.get("message_id")
+            person_slug = frontmatter_data.get("person_slug")
 
             return cls(
                 timestamp=timestamp,
@@ -130,6 +134,7 @@ class EmailNote(BaseModel):
                 to_addresses=to_addrs,
                 date=timestamp,
                 message_id=str(message_id) if message_id else None,
+                person_slug=str(person_slug) if person_slug else None,
                 content=markdown_content.strip(),
             )
         except Exception as e:

@@ -14,6 +14,7 @@ class Meeting(BaseModel):
     timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
     title: str
     type: str = "meeting" # meeting, phone-call, email, etc.
+    person_slug: Optional[str] = None
     content: str = ""
 
     @classmethod
@@ -69,10 +70,12 @@ class Meeting(BaseModel):
                 title = meeting_path.stem.replace('-', ' ').title()
 
         try:
+            person_slug_raw = frontmatter_data.get("person_slug")
             return cls(
                 timestamp=timestamp,
                 title=title or "Untitled Meeting",
                 type=frontmatter_data.get("type", "meeting"),
+                person_slug=str(person_slug_raw) if person_slug_raw else None,
                 content=markdown_content.strip()
             )
         except ValidationError as e:
@@ -90,11 +93,13 @@ class Meeting(BaseModel):
         meeting_path = meetings_dir / filename
 
         # Prepare frontmatter
-        frontmatter_data = {
+        frontmatter_data: dict[str, Any] = {
             "timestamp": self.timestamp.isoformat(timespec='seconds').replace('+00:00', 'Z'),
             "title": self.title,
             "type": self.type,
         }
+        if self.person_slug:
+            frontmatter_data["person_slug"] = self.person_slug
         frontmatter = yaml.dump(frontmatter_data, sort_keys=False, default_flow_style=False, allow_unicode=True)
 
         # Construct file content

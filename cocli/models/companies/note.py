@@ -24,6 +24,7 @@ class Note(BaseModel):
     timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
     title: str
     content: str
+    person_slug: Optional[str] = None
 
     @classmethod
     def from_file(
@@ -115,10 +116,12 @@ class Note(BaseModel):
             return CallNote.from_file(note_path)
 
         try:
+            person_slug_raw = frontmatter_data.get("person_slug")
             return cls(
                 timestamp=timestamp,
                 title=title,
                 content=markdown_content.strip(),
+                person_slug=str(person_slug_raw) if person_slug_raw else None,
             )
         except ValidationError as e:
             logger.error(f"Validation error loading note from {note_path}: {e}")
@@ -204,6 +207,7 @@ class Note(BaseModel):
                 pass
 
         try:
+            person_slug_raw = frontmatter.get("person_slug")
             return EmailNote(
                 timestamp=timestamp,
                 title=clean_title or "(no subject)",
@@ -212,6 +216,7 @@ class Note(BaseModel):
                 to_addresses=to_addrs,
                 date=parsed_date,
                 message_id=msg_id,
+                person_slug=str(person_slug_raw) if person_slug_raw else None,
                 content=clean_content,
             )
         except Exception as e:
@@ -228,10 +233,12 @@ class Note(BaseModel):
         filename = f"{timestamp_str}-{slugified_title[:50]}.md"
         note_path = notes_dir / filename
 
-        frontmatter_data = {
+        frontmatter_data: dict[str, Any] = {
             "timestamp": self.timestamp.isoformat(timespec="seconds").replace("+00:00", "Z"),
             "title": self.title,
         }
+        if self.person_slug:
+            frontmatter_data["person_slug"] = self.person_slug
         frontmatter = yaml.dump(
             frontmatter_data, sort_keys=False, default_flow_style=False, allow_unicode=True
         )

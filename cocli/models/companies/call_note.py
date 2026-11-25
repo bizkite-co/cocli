@@ -32,6 +32,7 @@ class CallNote(BaseModel):
     transcript_path: Optional[str] = None
     connected: Optional[bool] = None
     contact_name: Optional[str] = None
+    person_slug: Optional[str] = None
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -71,6 +72,8 @@ class CallNote(BaseModel):
             frontmatter_data["connected"] = self.connected
         if self.contact_name:
             frontmatter_data["contact_name"] = self.contact_name
+        if self.person_slug:
+            frontmatter_data["person_slug"] = self.person_slug
 
         frontmatter = yaml.dump(
             frontmatter_data, sort_keys=False, default_flow_style=False, allow_unicode=True
@@ -117,6 +120,7 @@ class CallNote(BaseModel):
             duration_raw = frontmatter_data.get("duration_seconds")
             connected_raw = frontmatter_data.get("connected")
             contact_name_raw = frontmatter_data.get("contact_name")
+            person_slug_raw = frontmatter_data.get("person_slug")
             return cls(
                 timestamp=timestamp,
                 title=title,
@@ -131,6 +135,7 @@ class CallNote(BaseModel):
                 transcript_path=frontmatter_data.get("transcript_path") or None,
                 connected=bool(connected_raw) if connected_raw is not None else None,
                 contact_name=str(contact_name_raw) if contact_name_raw else None,
+                person_slug=str(person_slug_raw) if person_slug_raw else None,
             )
         except Exception as e:
             logger.error(f"Error loading CallNote from {note_path}: {e}")

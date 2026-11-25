@@ -4,6 +4,10 @@ from textual.binding import Binding
 from textual.containers import VerticalScroll
 from textual.widgets import Label, Markdown
 
+from cocli.application.company_service import (
+    get_person_activity,
+    resolve_company_slugs_for_person,
+)
 from cocli.models.people.person import Person
 from cocli.models.phone import render_phone
 from cocli.models.social import SOCIAL_URL_FIELDS
@@ -99,6 +103,22 @@ class PersonDetail(CocliPanel, can_focus=True):
                 description_parts.append(f"**{label}:** {url}")
         if self.person.tags:
             description_parts.append(f"**Tags:** {', '.join(self.person.tags)}")
+
+        linked_orgs = resolve_company_slugs_for_person(self.person_slug)
+        if linked_orgs:
+            description_parts.append(
+                f"**Works For (Org):** {', '.join(linked_orgs)}"
+            )
+
+        activities = get_person_activity(self.person_slug)
+        if activities:
+            act_lines = ["## Activity History"]
+            for act in activities[:15]:
+                ts_str = act.timestamp.strftime("%Y-%m-%d %H:%M")
+                act_lines.append(
+                    f"- {act.icon} **{ts_str}** — {act.title} ({act.preview})"
+                )
+            description_parts.append("\n".join(act_lines))
 
         # A single newline is a Markdown soft break, so every field was
         # drawn on one wrapped line. A blank line makes each field a block.

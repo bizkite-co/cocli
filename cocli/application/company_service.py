@@ -791,6 +791,7 @@ def get_company_activity(
                             "transcript_path": item.transcript_path,
                             "connected": getattr(item, "connected", None),
                             "contact_name": getattr(item, "contact_name", None),
+                            "person_slug": getattr(item, "person_slug", None),
                         },
                         is_scheduled=False,
                     )
@@ -813,6 +814,7 @@ def get_company_activity(
                             "from_address": item.from_address,
                             "to_addresses": item.to_addresses,
                             "message_id": item.message_id,
+                            "person_slug": getattr(item, "person_slug", None),
                         },
                         is_scheduled=False,
                     )
@@ -851,6 +853,9 @@ def get_company_activity(
                         preview=preview,
                         content=item.content,
                         file_path=note_file,
+                        metadata={
+                            "person_slug": getattr(item, "person_slug", None),
+                        },
                         is_scheduled=False,
                     )
                 )
@@ -899,7 +904,10 @@ def get_company_activity(
                             preview=f"[Call] {clean_content[:80]}",
                             content=meeting.content,
                             file_path=meeting_file,
-                            metadata={"meeting_type": meeting.type},
+                            metadata={
+                                "meeting_type": meeting.type,
+                                "person_slug": getattr(meeting, "person_slug", None),
+                            },
                             is_scheduled=False,
                         )
                     )
@@ -915,7 +923,10 @@ def get_company_activity(
                         preview=f"[{meeting.type}] {clean_content[:80]}",
                         content=meeting.content,
                         file_path=meeting_file,
-                        metadata={"meeting_type": meeting.type},
+                        metadata={
+                            "meeting_type": meeting.type,
+                            "person_slug": getattr(meeting, "person_slug", None),
+                        },
                         is_scheduled=is_future,
                     )
                 )
@@ -1006,16 +1017,125 @@ def get_company_activity(
     return b0 + b1 + b2
 
 
-def find_company_by_phone(
+def resolve_company_slugs_for_person(person_slug: str) -> list[str]:
+    """Return open worksFor / membership company slugs for a person_slug (primary first)."""
+    from ..application.relationships import FoldPolicy, Predicate, fold_policy
+    from ..core.paths import paths
+    from ..core.relationship_log import fold_relationship_instances, open_relationship_log
+    from ..core.text_utils import slugify
+    from ..models.people.person import Person
+
+    slugs: list[str] = []
+    try:
+        edge = open_relationship_log()
+        instances = [
+            rec
+            for rec in edge.iter_beyond()
+            if fold_policy(rec.predicate) is FoldPolicy.INSTANCE
+        ]
+        folded = fold_relationship_instances(instances)
+        matching = [
+            rec
+            for rec in folded
+            if not rec.ended_at
+            and rec.subject_type == "person"
+            and rec.subject == person_slug
+            and rec.object_type == "company"
+            and rec.predicate in (Predicate.WORKS_FOR.value, Predicate.MEMBERSHIP.value)
+        ]
+        matching.sort(key=lambda r: (not r.is_primary, r.object_key))
+        for rec in matching:
+            if (
+                rec.object_key not in slugs
+                and (paths.companies.entry(rec.object_key).path / "_index.md").exists()
+            ):
+                slugs.append(rec.object_key)
+    except Exception as exc:
+        logger.debug("Error reading relationship log for %s: %s", person_slug, exc)
+
+    # Fallback 1: check Person.company_name slug (O(1) path lookup)
+    if not slugs:
+        person = Person.get(person_slug)
+        if person and person.company_name:
+            candidate = slugify(str(person.company_name))
+            if (paths.companies.entry(candidate).path / "_index.md").exists():
+                slugs.append(candidate)
+
+    return slugs
+
+
+def get_person_activity(person_slug: str) -> list[CompanyActivity]:
+    """Return chronological activity items attributed to a person across their linked company(ies)."""
+    from ..models.people.person import Person
+
+    person = Person.get(person_slug)
+    company_slugs = resolve_company_slugs_for_person(person_slug)
+    if not company_slugs:
+        return []
+
+    person_emails: set[str] = set()
+    person_phones: set[str] = set()
+    person_name_lower = person.name.lower().strip() if person and person.name else ""
+
+    if person:
+        if person.email:
+            person_emails.add(str(person.email).lower().strip())
+        for alt in person.alternate_emails:
+            if alt:
+                person_emails.add(str(alt).lower().strip())
+        for raw_p in (person.phone, person.work_phone, person.mobile_phone):
+            if raw_p:
+                digits = re.sub(r"\D", "", str(raw_p))
+                if len(digits) >= 10:
+                    person_phones.add(digits[-10:])
+
+    matched: list[CompanyActivity] = []
+    for comp_slug in company_slugs:
+        for act in get_company_activity(comp_slug, include_scheduled=False):
+            meta = act.metadata or {}
+            if meta.get("person_slug") == person_slug:
+                matched.append(act)
+                continue
+            contact_name = str(meta.get("contact_name") or "").lower().strip()
+            if person_name_lower and contact_name == person_name_lower:
+                matched.append(act)
+                continue
+            act_phone = re.sub(r"\D", "", str(meta.get("phone") or ""))
+            if act_phone and len(act_phone) >= 10 and act_phone[-10:] in person_phones:
+                matched.append(act)
+                continue
+            from_addr = str(meta.get("from_address") or "").lower()
+            to_addrs = [str(a).lower() for a in (meta.get("to_addresses") or [])]
+            if person_emails and any(
+                em in from_addr or any(em in t for t in to_addrs)
+                for em in person_emails
+            ):
+                matched.append(act)
+                continue
+
+    def _ts_aware(a: CompanyActivity) -> datetime.datetime:
+        ts = a.timestamp
+        return ts.replace(tzinfo=datetime.timezone.utc) if ts.tzinfo is None else ts
+
+    return sorted(matched, key=_ts_aware, reverse=True)
+
+
+def find_company_and_person_by_phone(
     phone_input: str, campaign_name: Optional[str] = None
-) -> Optional[str]:
-    """Reverse lookup a company slug from a phone number using index-first search."""
+) -> tuple[Optional[str], Optional[str]]:
+    """Reverse lookup (company_slug, person_slug) from a phone number using index-first search.
+
+    Guarantees:
+    - Never returns a person_slug as a company_slug when matching a type='person' row in company_cache.usv.
+    - Resolves type='person' hits to their open worksFor / membership company slug.
+    - Returns column 1 (slug), never column 0 (place_id), from prospects.usv.
+    """
     if not phone_input or not phone_input.strip():
-        return None
+        return (None, None)
 
     raw_digits = re.sub(r"\D", "", phone_input)
     if not raw_digits:
-        return None
+        return (None, None)
 
     # Determine match keys: 10-digit national number and full digits
     match_keys: set[str] = {raw_digits}
@@ -1032,16 +1152,24 @@ def find_company_by_phone(
     cache_file = get_cache_path(campaign=campaign_name) / CACHE_FILE_NAME
     if cache_file.exists():
         try:
+            person_hit: Optional[str] = None
             with open(cache_file, "r", encoding="utf-8") as f:
                 for line in f:
                     parts = line.split(UNIT_SEP)
                     # CompanyCacheItem fields: slug(0), name(1), type(2), domain(3), email(4), phone_number(5)
                     if len(parts) > 5:
                         cached_phone = re.sub(r"\D", "", parts[5])
-                        if cached_phone:
+                        if cached_phone and len(cached_phone) >= 7:
                             for mk in match_keys:
                                 if cached_phone.endswith(mk) or mk.endswith(cached_phone):
-                                    return parts[0]
+                                    row_type = parts[2].strip()
+                                    if row_type == "company":
+                                        return (parts[0], None)
+                                    if row_type == "person" and person_hit is None:
+                                        person_hit = parts[0]
+            if person_hit:
+                linked_companies = resolve_company_slugs_for_person(person_hit)
+                return (linked_companies[0] if linked_companies else None, person_hit)
         except Exception as e:
             logger.debug(f"Error searching company cache for phone {phone_input}: {e}")
 
@@ -1058,12 +1186,15 @@ def find_company_by_phone(
                 with open(prospects_usv, "r", encoding="utf-8") as f:
                     for line in f:
                         parts = line.split(UNIT_SEP)
-                        for part in parts:
+                        # GoogleMapsProspect fields: place_id(0), slug(1), name(2), ...
+                        if len(parts) < 2 or not parts[1].strip():
+                            continue
+                        for part in parts[2:]:
                             part_digits = re.sub(r"\D", "", part)
                             if len(part_digits) >= 10:
                                 for mk in match_keys:
                                     if part_digits.endswith(mk):
-                                        return parts[0]
+                                        return (parts[1].strip(), None)
             except Exception as e:
                 logger.debug(
                     f"Error searching prospects index for phone {phone_input}: {e}"
@@ -1088,13 +1219,270 @@ def find_company_by_phone(
                         for k in ("phone:", "phone_1:", "phone_number:")
                     ):
                         line_digits = re.sub(r"\D", "", line)
-                        for mk in match_keys:
-                            if mk in line_digits or line_digits.endswith(mk):
-                                return comp_dir.name
+                        if len(line_digits) >= 7:
+                            for mk in match_keys:
+                                if mk in line_digits or line_digits.endswith(mk):
+                                    return (comp_dir.name, None)
             except Exception:
                 continue
 
-    return None
+    # 4. Fallback: Check people directories on disk (including work_phone and mobile_phone)
+    people_dir = paths.people.path
+    if people_dir.exists():
+        for person_dir in sorted(people_dir.iterdir()):
+            if not person_dir.is_dir():
+                continue
+            md_files = list(person_dir.glob("*.md"))
+            if not md_files:
+                continue
+            try:
+                with open(md_files[0], "r", encoding="utf-8") as f:
+                    header = f.read(2048)
+                for line in header.splitlines():
+                    lower = line.lower()
+                    if any(
+                        lower.startswith(k)
+                        for k in ("phone:", "work_phone:", "mobile_phone:")
+                    ):
+                        line_digits = re.sub(r"\D", "", line)
+                        if len(line_digits) >= 7:
+                            for mk in match_keys:
+                                if mk in line_digits or line_digits.endswith(mk):
+                                    linked = resolve_company_slugs_for_person(person_dir.name)
+                                    return (
+                                        linked[0] if linked else None,
+                                        person_dir.name,
+                                    )
+            except Exception:
+                continue
+
+    return (None, None)
+
+
+def find_company_by_phone(
+    phone_input: str, campaign_name: Optional[str] = None
+) -> Optional[str]:
+    """Reverse lookup a company slug from a phone number using index-first search."""
+    company_slug, _ = find_company_and_person_by_phone(
+        phone_input, campaign_name=campaign_name
+    )
+    return company_slug
+
+
+def stamp_activity_person_attribution(
+    company_dir: Path,
+    person_slug: str,
+    contact_name: Optional[str] = None,
+    phone_filter: Optional[str] = None,
+) -> int:
+    """Stamp person_slug (and contact_name on CallNote) onto notes and meetings in company_dir.
+
+    If phone_filter is provided, only stamps CallNotes matching that 10-digit phone or meetings
+    at the same timestamp. Otherwise stamps all unattributed notes and meetings in company_dir.
+    Returns the number of files updated.
+    """
+    import yaml
+
+    filter_digits = re.sub(r"\D", "", phone_filter)[-10:] if phone_filter else None
+    stamped_timestamps: set[str] = set()
+    updated = 0
+
+    notes_dir = company_dir / "notes"
+    if notes_dir.exists():
+        for note_path in sorted(notes_dir.glob("*.md")):
+            content = note_path.read_text(encoding="utf-8")
+            if not (content.startswith("---") and "---" in content[3:]):
+                continue
+            parts = content.split("---", 2)
+            fm: dict[str, Any] = yaml.safe_load(parts[1]) or {}
+            body = parts[2] if len(parts) > 2 else ""
+
+            if filter_digits:
+                note_phone = re.sub(r"\D", "", str(fm.get("phone") or ""))
+                title_digits = re.sub(r"\D", "", str(fm.get("title") or ""))
+                body_digits = re.sub(r"\D", "", body)
+                if not (
+                    (len(note_phone) >= 10 and note_phone[-10:] == filter_digits)
+                    or filter_digits in title_digits
+                    or filter_digits in body_digits
+                ):
+                    continue
+
+            changed = False
+            if fm.get("person_slug") != person_slug:
+                fm["person_slug"] = person_slug
+                changed = True
+            if (
+                contact_name
+                and (fm.get("type") == "call" or "disposition" in fm)
+                and fm.get("contact_name") != contact_name
+            ):
+                fm["contact_name"] = contact_name
+                changed = True
+
+            ts_val = str(fm.get("timestamp") or "")
+            if ts_val:
+                stamped_timestamps.add(ts_val[:16])
+
+            if changed:
+                fm_str = yaml.dump(
+                    fm, sort_keys=False, default_flow_style=False, allow_unicode=True
+                )
+                note_path.write_text(f"---\n{fm_str}---\n{body.lstrip()}", encoding="utf-8")
+                updated += 1
+
+    meetings_dir = company_dir / "meetings"
+    if meetings_dir.exists():
+        for meeting_path in sorted(meetings_dir.glob("*.md")):
+            content = meeting_path.read_text(encoding="utf-8")
+            if not (content.startswith("---") and "---" in content[3:]):
+                continue
+            parts = content.split("---", 2)
+            fm = yaml.safe_load(parts[1]) or {}
+            body = parts[2] if len(parts) > 2 else ""
+
+            if filter_digits:
+                ts_val = str(fm.get("timestamp") or "")
+                body_digits = re.sub(r"\D", "", body)
+                if not (
+                    (ts_val and ts_val[:16] in stamped_timestamps)
+                    or filter_digits in body_digits
+                ):
+                    continue
+
+            if fm.get("person_slug") != person_slug:
+                fm["person_slug"] = person_slug
+                fm_str = yaml.dump(
+                    fm, sort_keys=False, default_flow_style=False, allow_unicode=True
+                )
+                meeting_path.write_text(
+                    f"---\n{fm_str}---\n\n{body.strip()}\n", encoding="utf-8"
+                )
+                updated += 1
+
+    return updated
+
+
+def untangle_person_company_activity(
+    source_company_slug: str,
+    target_company_slug: str,
+    person_slug: Optional[str] = None,
+    contact_name: Optional[str] = None,
+    retire_source: bool = False,
+) -> dict[str, Any]:
+    """Untangle activity history from a pseudo-company or phantom directory into target_company_slug.
+
+    1. Optionally stamps person_slug and contact_name onto source notes and meetings.
+    2. Moves notes, meetings, and recordings from source_company_slug into target_company_slug,
+       deduplicating recordings by filename and CallNotes by recording_sid.
+    3. If retire_source is True (or source is a phantom directory without _index.md), deletes the
+       source directory and records its S3 prefix in s3_delete_prefixes for SYNC PUSH DELETE.
+    """
+    import shutil
+
+    from ..core.paths import paths
+    from .call_recording_service import is_recording_ingested
+
+    source_dir = paths.companies.entry(source_company_slug).path
+    target_dir = paths.companies.entry(target_company_slug).path
+
+    if not source_dir.exists():
+        return {
+            "stamped_files": 0,
+            "notes_moved": 0,
+            "notes_deduped": 0,
+            "meetings_moved": 0,
+            "recordings_moved": 0,
+            "recordings_deduped": 0,
+            "source_removed": False,
+            "s3_push_prefixes": [],
+            "s3_delete_prefixes": [],
+        }
+
+    stamped = 0
+    if person_slug:
+        stamped = stamp_activity_person_attribution(
+            source_dir, person_slug=person_slug, contact_name=contact_name
+        )
+
+    notes_moved = 0
+    notes_deduped = 0
+    meetings_moved = 0
+    recordings_moved = 0
+    recordings_deduped = 0
+    source_removed = False
+
+    if source_company_slug != target_company_slug:
+        target_notes = target_dir / "notes"
+        target_meetings = target_dir / "meetings"
+        target_recordings = target_dir / "recordings"
+
+        source_recordings = source_dir / "recordings"
+        if source_recordings.exists():
+            target_recordings.mkdir(parents=True, exist_ok=True)
+            for rec_file in sorted(source_recordings.iterdir()):
+                if not rec_file.is_file():
+                    continue
+                dest_rec = target_recordings / rec_file.name
+                if dest_rec.exists():
+                    rec_file.unlink()
+                    recordings_deduped += 1
+                else:
+                    shutil.move(str(rec_file), str(dest_rec))
+                    recordings_moved += 1
+
+        source_notes = source_dir / "notes"
+        if source_notes.exists():
+            target_notes.mkdir(parents=True, exist_ok=True)
+            for note_file in sorted(source_notes.glob("*.md")):
+                text = note_file.read_text(encoding="utf-8")
+                m_sid = re.search(r"^recording_sid:\s*(\S+)", text, re.MULTILINE)
+                rec_sid = m_sid.group(1).strip() if m_sid else None
+                dest_note = target_notes / note_file.name
+                if dest_note.exists() or (
+                    rec_sid and is_recording_ingested(rec_sid, target_notes)
+                ):
+                    note_file.unlink()
+                    notes_deduped += 1
+                else:
+                    shutil.move(str(note_file), str(dest_note))
+                    notes_moved += 1
+
+        source_meetings = source_dir / "meetings"
+        if source_meetings.exists():
+            target_meetings.mkdir(parents=True, exist_ok=True)
+            for mtg_file in sorted(source_meetings.glob("*.md")):
+                dest_mtg = target_meetings / mtg_file.name
+                if dest_mtg.exists():
+                    mtg_file.unlink()
+                else:
+                    shutil.move(str(mtg_file), str(dest_mtg))
+                    meetings_moved += 1
+
+        is_phantom = not (source_dir / "_index.md").exists()
+        if retire_source or is_phantom:
+            shutil.rmtree(source_dir)
+            source_removed = True
+
+    s3_push = [f"companies/{target_company_slug}/"]
+    if person_slug:
+        s3_push.append(f"people/{person_slug}/")
+        s3_push.append("wal/relationships/")
+    s3_delete = (
+        [f"companies/{source_company_slug}/"] if source_removed else []
+    )
+
+    return {
+        "stamped_files": stamped,
+        "notes_moved": notes_moved,
+        "notes_deduped": notes_deduped,
+        "meetings_moved": meetings_moved,
+        "recordings_moved": recordings_moved,
+        "recordings_deduped": recordings_deduped,
+        "source_removed": source_removed,
+        "s3_push_prefixes": s3_push,
+        "s3_delete_prefixes": s3_delete,
+    }
 
 
 
