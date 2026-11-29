@@ -45,6 +45,7 @@ from .widgets.confirm_screen import ConfirmScreen
 from .widgets.content_viewer_modal import ContentViewerModal
 from .widgets.event_curation import EventCurationView
 from .widgets.messages_view import MessagesView
+from .widgets.people_search import PeopleSearchView
 from .widgets.person_detail import PersonDetail
 from .widgets.person_list import PersonList
 from .widgets.status_view import StatusView
@@ -561,6 +562,7 @@ class CocliApp(App[None]):
         self._return_to_messages_recent_calls = False
         self._return_to_messages_flag = False
         self._return_to_messages_section: Optional[str] = None
+        self._return_to_company_slug: Optional[str] = None
 
         # Explicitly ensure the OperationService uses our shared services container
         # to prevent it from spawning its own ServiceContainer (which breaks mocks)
@@ -590,8 +592,11 @@ class CocliApp(App[None]):
             PersonDetail: NavNode(
                 widget_class=PersonDetail,
                 parent_action="action_show_people",
-                root_widget=PersonList,
+                root_widget=PeopleSearchView,
                 model_type="people",
+            ),
+            PeopleSearchView: NavNode(
+                widget_class=PeopleSearchView, model_type="people", is_branch_root=True
             ),
             PersonList: NavNode(
                 widget_class=PersonList, model_type="people", is_branch_root=True
@@ -1014,6 +1019,12 @@ class CocliApp(App[None]):
         """
         tui_debug_log("APP: action_navigate_up triggered")
 
+        if self._return_to_company_slug:
+            target_comp_slug = self._return_to_company_slug
+            self._return_to_company_slug = None
+            self._restore_or_open_company_from_person(target_comp_slug)
+            return
+
         if self._return_to_messages_flag or self._return_to_messages_recent_calls:
             self._return_to_messages_recent_calls = False
             self._return_to_messages_flag = False
@@ -1141,17 +1152,73 @@ class CocliApp(App[None]):
     def on_person_list_person_selected(
         self, message: PersonList.PersonSelected
     ) -> None:
+        self.open_person_detail(message.person_slug)
+
+    def open_person_detail(
+        self,
+        person_slug: str,
+        *,
+        return_to_company_slug: Optional[str] = None,
+    ) -> None:
+        """Open the 3-column Miller PersonDetail workspace for person_slug.
+
+        When navigated from CompanyDetail -> Contacts, preserves the mounted
+        CompanyDetail (hidden) so pressing 'h' / Esc returns cleanly to the
+        exact Contact row without losing state.
+        """
         content = self.query_one("#app_content")
-        # Hide Branch Roots, Remove Details
-        for child in content.children:
-            if isinstance(child, (CompanySearchView, PersonList, ApplicationView)):
+        try:
+            self.query_one(MenuBar).set_active("people")
+        except Exception:
+            pass
+
+        self.set_focus(None)
+        for child in list(content.children):
+            if return_to_company_slug and isinstance(child, CompanyDetail):
+                child.display = False
+            elif isinstance(
+                child, (CompanySearchView, PeopleSearchView, PersonList, ApplicationView)
+            ):
                 child.display = False
             else:
                 child.remove()
 
-        detail = PersonDetail(person_slug=message.person_slug)
+        self._return_to_company_slug = return_to_company_slug
+        detail = PersonDetail(person_slug=person_slug)
         content.mount(detail)
         detail.focus()
+        self.call_after_refresh(detail.action_focus_timeline)
+
+    def _restore_or_open_company_from_person(self, company_slug: str) -> None:
+        content = self.query_one("#app_content")
+        try:
+            self.query_one(MenuBar).set_active("companies")
+        except Exception:
+            pass
+
+        existing_detail: Optional[CompanyDetail] = None
+        for child in list(content.children):
+            if isinstance(child, PersonDetail):
+                child.remove()
+            elif isinstance(child, CompanyDetail) and (
+                child.company_data.get("company", {}).get("slug") == company_slug
+            ):
+                existing_detail = child
+
+        if existing_detail is not None:
+            from ..application.company_service import list_known_contacts
+
+            existing_detail.display = True
+            cursor_row = existing_detail.contacts_table.cursor_row
+            existing_detail.company_data["contacts"] = list_known_contacts(company_slug)
+            existing_detail._refresh_contacts_table()
+            existing_detail.refresh_activity_data()
+            if isinstance(cursor_row, int):
+                existing_detail.contacts_table.move_cursor(row=cursor_row)
+            existing_detail.contacts_table.focus()
+            return
+
+        self.open_company_detail(company_slug)
 
     def on_company_list_company_selected(
         self, message: CompanyList.CompanySelected
@@ -1244,12 +1311,14 @@ class CocliApp(App[None]):
             if company_data:
                 content = self.query_one("#app_content")
                 # Hide Branch Roots, Remove Details
+                self._return_to_company_slug = None
                 for child in content.children:
                     if (
                         isinstance(child, MessagesView)
                         and (return_to_messages or return_to_messages_recent_calls)
                     ) or isinstance(
-                        child, (CompanySearchView, PersonList, ApplicationView)
+                        child,
+                        (CompanySearchView, PeopleSearchView, PersonList, ApplicationView),
                     ):
                         child.display = False
                     else:
@@ -1312,11 +1381,14 @@ class CocliApp(App[None]):
             search_view = None
 
             # 1. Find or Hide children
+            self._return_to_company_slug = None
             for child in content.children:
                 if isinstance(child, CompanySearchView):
                     search_view = child
                     child.display = True
-                elif isinstance(child, (PersonList, ApplicationView)):
+                elif isinstance(
+                    child, (PeopleSearchView, PersonList, ApplicationView)
+                ):
                     child.display = False
                 else:
                     child.remove()  # Remove detail views
@@ -1374,7 +1446,7 @@ class CocliApp(App[None]):
                 return
 
     async def action_show_people(self) -> None:
-        """Show the person list view."""
+        """Show the 3-column Miller People workspace (Context | Focus | Content)."""
         with time_perf("APP: action_show_people"):
             try:
                 menu_bar = self.query_one(MenuBar)
@@ -1383,24 +1455,26 @@ class CocliApp(App[None]):
             except Exception:
                 pass
 
+            self._return_to_company_slug = None
             content = self.main_content
-            person_list = None
+            people_view: Optional[PeopleSearchView] = None
 
             for child in content.children:
-                if isinstance(child, PersonList):
-                    person_list = child
+                if isinstance(child, PeopleSearchView):
+                    people_view = child
                     child.display = True
                 elif isinstance(child, (CompanySearchView, ApplicationView)):
                     child.display = False
                 else:
                     child.remove()
 
-            if person_list:
-                person_list.focus_list()
+            if people_view:
+                people_view.action_focus_people()
                 self.menu_bar.set_activity("")
                 return
 
-            await self.main_content.mount(PersonList())
+            people_view = PeopleSearchView()
+            await self.main_content.mount(people_view)
             self.menu_bar.set_activity("")
 
     async def action_show_messages(self) -> None:
@@ -1418,7 +1492,8 @@ class CocliApp(App[None]):
                     messages_view = child
                     child.display = True
                 elif isinstance(
-                    child, (CompanySearchView, PersonList, ApplicationView)
+                    child,
+                    (CompanySearchView, PeopleSearchView, PersonList, ApplicationView),
                 ):
                     child.display = False
                 else:
@@ -1447,7 +1522,8 @@ class CocliApp(App[None]):
                     event_view = child
                     child.display = True
                 elif isinstance(
-                    child, (CompanySearchView, PersonList, ApplicationView)
+                    child,
+                    (CompanySearchView, PeopleSearchView, PersonList, ApplicationView),
                 ):
                     child.display = False
                 else:
@@ -1480,7 +1556,9 @@ class CocliApp(App[None]):
                 if isinstance(child, ApplicationView):
                     app_view = child
                     child.display = True
-                elif isinstance(child, (CompanySearchView, PersonList)):
+                elif isinstance(
+                    child, (CompanySearchView, PeopleSearchView, PersonList)
+                ):
                     child.display = False
                 else:
                     child.remove()

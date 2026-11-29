@@ -312,10 +312,13 @@ class InfoTable(QuadrantTable):
 class ContactsTable(QuadrantTable):
     """Specific bindings for the Contacts quadrant."""
 
+    cursor_type = "row"
+
     BINDINGS = QuadrantTable.BINDINGS + [
-        Binding("a", "add_contact", "Add Contact"),
+        Binding("enter", "open_contact", "Open Person"),
+        Binding("l", "open_contact", "Open Person"),
         Binding("i", "edit_item", "Edit Contact"),
-        Binding("enter", "edit_item", "Edit Contact"),
+        Binding("a", "add_contact", "Add Contact"),
         Binding("w", "open_profile", "Profile Page"),
     ]
 
@@ -330,6 +333,28 @@ class ContactsTable(QuadrantTable):
         if isinstance(row, int) and 0 <= row < len(contacts):
             return cast("dict[str, Any]", contacts[row])
         return None
+
+    def action_open_contact(self) -> None:
+        """Navigate directly to the sovereign Person workspace (no popup)."""
+        detail_view = next(
+            (a for a in self.ancestors if isinstance(a, CompanyDetail)), None
+        )
+        if not detail_view:
+            return
+        contact = self._selected_contact()
+        slug = contact.get("slug") if contact else None
+        if not slug:
+            detail_view.app.notify(
+                "Website-scraped email has no Person record yet",
+                severity="warning",
+            )
+            return
+        company_slug = detail_view.company_data.get("company", {}).get("slug")
+        app = cast("CocliApp", detail_view.app)
+        app.open_person_detail(
+            str(slug),
+            return_to_company_slug=str(company_slug) if company_slug else None,
+        )
 
     def action_edit_item(self) -> None:
         detail_view = next(
@@ -1005,10 +1030,19 @@ class CompanyDetail(MarkPrefixMixin, Container):
         # calling city hall after the main number was corrected.
         contacts = self.company_data.get("contacts") or []
         contact_phone = None
+        selected_person_slug: Optional[str] = None
+        selected_contact_name: Optional[str] = None
         if contacts and self.contacts_table.has_focus:
             row = self.contacts_table.cursor_row
             if isinstance(row, int) and 0 <= row < len(contacts):
-                contact_phone = contacts[row].get("phone")
+                c_row = contacts[row]
+                contact_phone = (
+                    c_row.get("phone")
+                    or c_row.get("work_phone")
+                    or c_row.get("mobile_phone")
+                )
+                selected_person_slug = c_row.get("slug")
+                selected_contact_name = c_row.get("name")
         company = self.company_data["company"]
         phone = (
             contact_phone
@@ -1112,6 +1146,8 @@ class CompanyDetail(MarkPrefixMixin, Container):
                     phone=str(phone),
                     caller_id=caller_id,
                     call_error=call_error,
+                    person_slug=selected_person_slug,
+                    contact_name=selected_contact_name,
                 )
             )
 
@@ -1934,6 +1970,8 @@ class CompanyDetail(MarkPrefixMixin, Container):
     def handle_row_selected(self, event: DataTable.RowSelected) -> None:
         if event.data_table.id == "info-table":
             self.trigger_row_edit(cast(InfoTable, event.data_table))
+        elif event.data_table.id == "contacts-table":
+            cast(ContactsTable, event.data_table).action_open_contact()
         elif event.data_table.id in ("activity-table", "notes-table", "meetings-table"):
             self.action_edit_item()
 
@@ -2221,9 +2259,12 @@ class CompanyDetail(MarkPrefixMixin, Container):
         for c in contacts:
             name = c.get("name") or ("Unknown" if c.get("source") != "website" else "")
             table_name = escape(str(name)) if name else ""
+            dept = str(c.get("department") or "").strip()
+            role = str(c.get("role") or "").strip()
+            unit_role = f"[{dept}] {role}".strip() if dept else role
             self.contacts_table.add_row(
                 table_name,
-                escape(str(c.get("role") or "")),
+                escape(unit_role),
                 str(c.get("email") or ""),
             )
 

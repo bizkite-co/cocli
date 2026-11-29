@@ -47,6 +47,12 @@ class PersonList(CocliPanel):
             super().__init__()
             self.person_slug = person_slug
 
+    class PersonHighlighted(Message):
+        """Posted when cursor highlight moves to a person in the list."""
+        def __init__(self, person_slug: str | None) -> None:
+            super().__init__()
+            self.person_slug = person_slug
+
     BINDINGS = [
         ("s", "focus_search", "Search"),
         Binding("/", "open_filter", "Filter"),
@@ -59,6 +65,7 @@ class PersonList(CocliPanel):
         self.filtered_fz_items: list[SearchResult] = []
         self._filter = ListFilterState()
         self._header_base = "PEOPLE"
+        self._segment_hint: str | None = None
 
     def compose(self) -> ComposeResult:
         yield Label("PEOPLE", id="person_list_header", classes="pane-header")
@@ -147,8 +154,26 @@ class PersonList(CocliPanel):
         if slug:
             self.post_message(self.PersonSelected(slug))
 
+    def apply_segment_filter(self, template_id: str, query_hint: str | None) -> None:
+        """Apply a left-column Miller context segment filter."""
+        self._segment_hint = query_hint
+        search_input = self.query_one("#person_search_input", CocliSearchInput)
+        effective_query = search_input.value or (query_hint or "")
+        app = cast("CocliApp", self.app)
+        if app.services.sync_search:
+            results = app.services.fuzzy_search(
+                search_query=effective_query,
+                item_type="person",
+                limit=PERSON_SEARCH_LIMIT,
+            )
+            self.filtered_fz_items = results
+            self.update_person_list_view()
+        else:
+            self.run_search(effective_query)
+
     def action_reset_view(self) -> None:
         """Clear the search input and return focus to the list."""
+        self._segment_hint = None
         search_input = self.query_one("#person_search_input", CocliSearchInput)
         clear_filter(self._filter)
         if search_input.value:
@@ -257,13 +282,26 @@ class PersonList(CocliPanel):
             if rows:
                 list_view.extend(rows)
                 list_view.index = 0
+                first_slug = self.filtered_fz_items[0].slug
+                self.post_message(self.PersonHighlighted(first_slug))
             else:
                 list_view.index = None
+                self.post_message(self.PersonHighlighted(None))
             count = len(self.filtered_fz_items)
             self._header_base = f"PEOPLE ({count})"
             self._refresh_people_header()
         except Exception as e:
             logger.error(f"Error updating person list view: {e}")
+
+    @on(ListView.Highlighted, "#person_list_view")
+    def on_list_view_highlighted(self, event: ListView.Highlighted) -> None:
+        """Notify preview column when the highlighted person changes."""
+        list_view = self.query_one("#person_list_view", ListView)
+        idx = list_view.index
+        if idx is not None and 0 <= idx < len(self.filtered_fz_items):
+            self.post_message(self.PersonHighlighted(self.filtered_fz_items[idx].slug))
+        else:
+            self.post_message(self.PersonHighlighted(None))
 
     @on(ListView.Selected)
     def on_list_view_selected(self, event: ListView.Selected) -> None:

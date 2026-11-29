@@ -210,6 +210,10 @@
           "type": ["string", "null"],
           "x-jsonld-predicate": "https://schema.org/sameAs"
         },
+        "rta_metrics": {
+          "type": ["object", "null"],
+          "description": "Per-user product engagement telemetry (rank, user_id, login_count, active_minutes, event_count, active_days, first_activity, last_activity)."
+        },
         "tags": {
           "type": "array",
           "items": { "type": "string" }

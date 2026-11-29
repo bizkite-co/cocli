@@ -1053,13 +1053,15 @@ def resolve_company_slugs_for_person(person_slug: str) -> list[str]:
     except Exception as exc:
         logger.debug("Error reading relationship log for %s: %s", person_slug, exc)
 
-    # Fallback 1: check Person.company_name slug (O(1) path lookup)
-    if not slugs:
-        person = Person.get(person_slug)
-        if person and person.company_name:
-            candidate = slugify(str(person.company_name))
-            if (paths.companies.entry(candidate).path / "_index.md").exists():
-                slugs.append(candidate)
+    # Also include Person.company_name slug if an on-disk folder exists (covers unmigrated pseudo-companies)
+    person = Person.get(person_slug)
+    if person and person.company_name:
+        candidate = slugify(str(person.company_name))
+        if (
+            candidate not in slugs
+            and (paths.companies.entry(candidate).path / "_index.md").exists()
+        ):
+            slugs.append(candidate)
 
     return slugs
 
@@ -1404,6 +1406,120 @@ def untangle_person_company_activity(
         stamped = stamp_activity_person_attribution(
             source_dir, person_slug=person_slug, contact_name=contact_name
         )
+
+    # Losslessly migrate person-level fields (phone, alternate email, address, rta_metrics, tags)
+    # from a retiring pseudo-company onto the sovereign Person record and ensure worksFor link.
+    if (
+        person_slug
+        and source_company_slug != target_company_slug
+        and (source_dir / "_index.md").exists()
+    ):
+        import platform
+
+        import yaml
+
+        from ..application.relationships import Predicate
+        from ..core.config import get_campaign
+        from ..core.relationship_log import (
+            fold_relationship_instances,
+            open_relationship_log,
+        )
+        from ..models.company_name import CompanyName
+        from ..models.email_address import EmailAddress
+        from ..models.people.person import Person
+        from ..models.phone import PhoneNumber
+        from ..models.wal.relationship import RelationshipRecord
+
+        person = Person.get(person_slug)
+        target_company = Company.get(target_company_slug)
+        raw_source_idx = (source_dir / "_index.md").read_text(encoding="utf-8")
+        source_fm: dict[str, Any] = {}
+        if raw_source_idx.startswith("---") and "---" in raw_source_idx[3:]:
+            source_fm = yaml.safe_load(raw_source_idx.split("---", 2)[1]) or {}
+
+        if person is not None:
+            person_file = person.get_file_path()
+            if target_company and target_company.name:
+                person.company_name = CompanyName(str(target_company.name))
+
+            src_phone = str(
+                source_fm.get("phone_number") or source_fm.get("phone_1") or ""
+            ).strip()
+            if src_phone:
+                validated_phone = PhoneNumber.validate(src_phone)
+                if validated_phone:
+                    if not person.phone:
+                        person.phone = validated_phone
+                    elif str(person.phone) != str(validated_phone) and not person.work_phone:
+                        person.work_phone = validated_phone
+
+            src_email = str(source_fm.get("email") or "").strip()
+            if src_email and "@" in src_email:
+                try:
+                    email_obj = EmailAddress(src_email)
+                    if not person.email:
+                        person.email = email_obj
+                    elif str(person.email).lower() != str(email_obj).lower():
+                        existing_alts = {str(e).lower() for e in person.alternate_emails}
+                        if str(email_obj).lower() not in existing_alts:
+                            person.alternate_emails.append(email_obj)
+                except Exception:
+                    pass
+
+            for addr_field in ("street_address", "city", "state", "zip_code"):
+                src_val = source_fm.get(addr_field)
+                if src_val and not getattr(person, addr_field, None):
+                    setattr(person, addr_field, src_val)
+
+            src_rta = source_fm.get("rta_metrics")
+            if isinstance(src_rta, dict) and src_rta and not person.rta_metrics:
+                person.rta_metrics = src_rta
+
+            for tag in source_fm.get("tags") or []:
+                tag_s = str(tag).strip()
+                if (
+                    tag_s
+                    and not tag_s.startswith("backfilled-from-prospects-")
+                    and tag_s not in person.tags
+                ):
+                    person.tags.append(tag_s)
+
+            person.save(person_file=person_file)
+
+        # Ensure an open worksFor relationship exists in wal/relationships/
+        try:
+            edge = open_relationship_log()
+            existing_rels = fold_relationship_instances(list(edge.iter_beyond()))
+            has_open_link = any(
+                not r.ended_at
+                and r.subject_type == "person"
+                and r.subject == person_slug
+                and r.object_type == "company"
+                and r.object_key == target_company_slug
+                and r.predicate in (Predicate.WORKS_FOR.value, Predicate.MEMBERSHIP.value)
+                for r in existing_rels
+            )
+            if not has_open_link:
+                now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+                edge.append(
+                    RelationshipRecord(
+                        timestamp=now_iso,
+                        node_id=platform.node() or "local",
+                        campaign_name=get_campaign() or "roadmap",
+                        relationship_id=f"worksfor-{person_slug}-{target_company_slug}",
+                        subject_type="person",
+                        subject=person_slug,
+                        predicate=Predicate.WORKS_FOR.value,
+                        object_type="company",
+                        object_key=target_company_slug,
+                        is_primary=True,
+                        source="migration",
+                        method="untangle_person_company_activity",
+                        observed_at=now_iso[:10],
+                    )
+                )
+        except Exception as exc:
+            logger.warning("Could not ensure worksFor relationship for %s: %s", person_slug, exc)
 
     notes_moved = 0
     notes_deduped = 0

@@ -102,6 +102,8 @@ class CallLogModal(ModalScreen[bool]):
         phone: str,
         caller_id: Optional[str] = None,
         call_error: Optional[str] = None,
+        person_slug: Optional[str] = None,
+        contact_name: Optional[str] = None,
         *args: Any,
         **kwargs: Any,
     ):
@@ -109,6 +111,8 @@ class CallLogModal(ModalScreen[bool]):
         self.company_slug = company_slug
         self.phone = phone
         self.call_error = call_error
+        self.person_slug = person_slug
+        self.contact_name = contact_name
         if caller_id is not None:
             self.caller_id: Optional[str] = caller_id
         else:
@@ -508,6 +512,7 @@ class CallLogModal(ModalScreen[bool]):
             meeting = Meeting(
                 title=f"Logged Call: {disposition}",
                 type="phone-call",
+                person_slug=self.person_slug,
                 content=f"Disposition: {disposition}\n\n{notes}" if notes else f"Disposition: {disposition}"
             )
             meetings_dir = paths.companies.entry(self.company_slug).path / "meetings"
@@ -550,7 +555,8 @@ class CallLogModal(ModalScreen[bool]):
                 phone=self.phone,
                 content=notes or f"Disposition: {disposition}",
                 connected=is_connected if is_connected else None,
-                contact_name=matched_contact,
+                contact_name=matched_contact or self.contact_name,
+                person_slug=self.person_slug,
             )
             call_note.to_file(notes_dir)
 

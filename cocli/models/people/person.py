@@ -76,6 +76,7 @@ class Person(BaseModel):
     instagram_url: Optional[str] = None
     twitter_url: Optional[str] = None
     youtube_url: Optional[str] = None
+    rta_metrics: Optional[dict[str, Any]] = None
 
     # --- Ordinant Protocol Implementation ---
     @property
