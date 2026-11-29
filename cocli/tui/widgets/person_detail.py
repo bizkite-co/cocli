@@ -7,11 +7,14 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional, cast
 
+from rich.markdown import Markdown as RichMarkdown
 from textual import events, on
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
-from textual.widgets import DataTable, Input, Label, ListItem, ListView, Markdown
+from textual.coordinate import Coordinate
+from textual.message import Message
+from textual.widgets import DataTable, Input, Label, ListItem, ListView, Markdown, Static
 
 from cocli.application.company_service import (
     get_person_activity,
@@ -53,10 +56,32 @@ class PersonOrgItem(ListItem):
         yield Label(self.org_label)
 
 
+class ActivityContent(Static):
+    """Synchronous Rich Markdown renderer for the right-hand Miller Content column.
+
+    Avoids Textual's async Markdown.update() threadpool executor + DOM block
+    churn so navigating j/k or Up/Down in the Focus table updates Content on
+    the exact same UI frame.
+    """
+
+    def __init__(self, source: str = "", *args: Any, **kwargs: Any) -> None:
+        self.source = source
+        super().__init__(RichMarkdown(source), *args, **kwargs)
+
+    def set_markdown(self, source: str) -> None:
+        self.source = source
+        self.update(RichMarkdown(source))
+
+
 class PersonActivityTable(DataTable[Any]):
     """Middle Focus column table: chronological activity timeline for this person."""
 
-    cursor_type = "row"
+    class CursorRowChanged(Message):
+        """Posted synchronously whenever the highlighted row index changes."""
+
+        def __init__(self, row: int) -> None:
+            super().__init__()
+            self.row = row
 
     BINDINGS = [
         Binding("j", "cursor_down", "Down", show=False),
@@ -70,6 +95,13 @@ class PersonActivityTable(DataTable[Any]):
 
     def watch_title(self, title: str) -> None:
         self.border_title = ""
+
+    def watch_cursor_coordinate(
+        self, old_coordinate: Coordinate, new_coordinate: Coordinate
+    ) -> None:
+        super().watch_cursor_coordinate(old_coordinate, new_coordinate)
+        if old_coordinate.row != new_coordinate.row:
+            self.post_message(self.CursorRowChanged(new_coordinate.row))
 
 
 class PersonDetail(CocliPanel, can_focus=True):
@@ -149,7 +181,7 @@ class PersonDetail(CocliPanel, can_focus=True):
                     classes="pane-header",
                 )
                 with VerticalScroll(id="person-content-scroll", can_focus=True):
-                    yield Markdown(
+                    yield ActivityContent(
                         self._initial_content_markdown(),
                         id="person-activity-content",
                     )
@@ -210,7 +242,7 @@ class PersonDetail(CocliPanel, can_focus=True):
         if selected:
             self._render_activity_into_content(selected)
         else:
-            self.query_one("#person-activity-content", Markdown).update(
+            self.query_one("#person-activity-content", ActivityContent).set_markdown(
                 self._initial_content_markdown()
             )
 
@@ -295,16 +327,31 @@ class PersonDetail(CocliPanel, can_focus=True):
 
     def _render_activity_into_content(self, act: CompanyActivity) -> None:
         header = self.query_one("#person-content-header", Label)
-        header.update(f"CONTENT · {act.activity_type.upper()} ({act.timestamp.strftime('%Y-%m-%d %H:%M')})")
-        self.query_one("#person-activity-content", Markdown).update(
+        header.update(
+            f"CONTENT · {act.activity_type.upper()} ({act.timestamp.strftime('%Y-%m-%d %H:%M')})"
+        )
+        self.query_one("#person-activity-content", ActivityContent).set_markdown(
             self._format_activity_markdown(act)
         )
+        self.query_one("#person-content-scroll", VerticalScroll).scroll_home(
+            animate=False
+        )
+
+    def _sync_content_to_row(self, row: Optional[int]) -> None:
+        if isinstance(row, int) and 0 <= row < len(self._activities):
+            self._render_activity_into_content(self._activities[row])
+
+    @on(PersonActivityTable.CursorRowChanged)
+    def _on_cursor_row_changed(self, event: PersonActivityTable.CursorRowChanged) -> None:
+        self._sync_content_to_row(event.row)
 
     @on(DataTable.RowHighlighted, "#person-activity-table")
     def _on_activity_highlighted(self, event: DataTable.RowHighlighted) -> None:
-        row = event.cursor_row
-        if isinstance(row, int) and 0 <= row < len(self._activities):
-            self._render_activity_into_content(self._activities[row])
+        self._sync_content_to_row(event.cursor_row)
+
+    @on(DataTable.CellHighlighted, "#person-activity-table")
+    def _on_activity_cell_highlighted(self, event: DataTable.CellHighlighted) -> None:
+        self._sync_content_to_row(event.coordinate.row)
 
     @on(DataTable.RowSelected, "#person-activity-table")
     def _on_activity_selected(self, event: DataTable.RowSelected) -> None:
@@ -501,7 +548,7 @@ class PersonDetail(CocliPanel, can_focus=True):
         if transcript_rel:
             t_path = company_dir / str(transcript_rel)
             if t_path.exists():
-                self.query_one("#person-activity-content", Markdown).update(
+                self.query_one("#person-activity-content", ActivityContent).set_markdown(
                     f"## Transcript — {act.title}\n\n" + t_path.read_text(encoding="utf-8")
                 )
                 return
@@ -673,14 +720,5 @@ class PersonDetail(CocliPanel, can_focus=True):
             description_parts.append(
                 f"**Works For (Org):** {', '.join(self._linked_orgs)}"
             )
-
-        if self._activities:
-            act_lines = ["## Activity History"]
-            for act in self._activities[:15]:
-                ts_str = act.timestamp.strftime("%Y-%m-%d %H:%M")
-                act_lines.append(
-                    f"- {act.icon} **{ts_str}** — {act.title} ({act.preview})"
-                )
-            description_parts.append("\n".join(act_lines))
 
         return "\n\n".join(description_parts)

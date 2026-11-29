@@ -25,8 +25,8 @@ from cocli.models.search import SearchResult
 from cocli.tui.app import CocliApp
 from cocli.tui.widgets.company_detail import CompanyDetail
 from cocli.tui.widgets.edit_contact_modal import EditContactModal
-from cocli.tui.widgets.people_search import PeopleSearchView
-from cocli.tui.widgets.person_detail import PersonDetail
+from cocli.tui.widgets.people_search import PeopleSearchView, PreviewMarkdown
+from cocli.tui.widgets.person_detail import ActivityContent, PersonDetail
 
 
 def _seed_higginbotham_and_matt_woodard(tmp_path: Path) -> None:
@@ -146,22 +146,35 @@ async def test_company_contacts_enter_navigates_to_miller_person_workspace_no_po
         assert person_detail.display is True
         assert person_detail.person_slug == "matt-woodard-cfp-clu"
 
-        # Column 1 (Context): Person description + Roadmap Usage + Works For org
+        # Column 1 (Context): Person description + Roadmap Usage + Works For org (no duplicate Activity History)
         ctx_md = person_detail.query_one("#person-description", Markdown).source
         assert "Matt Woodard, CFP, CLU" in ctx_md
         assert "Rank #10" in ctx_md
         assert "**Works For (Org):** higginbotham" in ctx_md
+        assert "## Activity History" not in ctx_md
 
         # Column 2 (Focus): 2 activity items; Column 3 (Content): newest call shown first
         assert person_detail.activity_table.row_count == 2
-        content_md_1 = person_detail.query_one("#person-activity-content", Markdown).source
+        content_md_1 = person_detail.query_one(
+            "#person-activity-content", ActivityContent
+        ).source
         assert "Spoke with Matt about Oldsmar advisory team." in content_md_1
 
-        # Move down ('j') in Focus -> Content column live-updates to the email body!
+        # Move down ('j') in Focus -> Content column live-updates synchronously to the email body!
         await pilot.press("j")
         await pilot.pause()
-        content_md_2 = person_detail.query_one("#person-activity-content", Markdown).source
+        content_md_2 = person_detail.query_one(
+            "#person-activity-content", ActivityContent
+        ).source
         assert "Hi Matt, thanks for being a top Roadmap user!" in content_md_2
+
+        # Move back up ('up' arrow) -> Content column live-updates back to the call note!
+        await pilot.press("up")
+        await pilot.pause()
+        content_md_3 = person_detail.query_one(
+            "#person-activity-content", ActivityContent
+        ).source
+        assert "Spoke with Matt about Oldsmar advisory team." in content_md_3
 
         # Press 'h' -> returns cleanly to Higginbotham (HQ) CompanyDetail Contacts table
         await pilot.press("h")
@@ -205,7 +218,7 @@ async def test_people_miller_browser_and_jump_to_org(
 
         people_view = app.query_one(PeopleSearchView)
         assert people_view.display is True
-        preview_md = people_view.query_one("#person_preview_md", Markdown).source
+        preview_md = people_view.query_one("#person_preview_md", PreviewMarkdown).source
         assert "Matt Woodard, CFP, CLU" in preview_md
         assert "Recent Activity (2)" in preview_md
 

@@ -312,7 +312,9 @@ class InfoTable(QuadrantTable):
 class ContactsTable(QuadrantTable):
     """Specific bindings for the Contacts quadrant."""
 
-    cursor_type = "row"
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        kwargs.setdefault("cursor_type", "row")
+        super().__init__(*args, **kwargs)
 
     BINDINGS = QuadrantTable.BINDINGS + [
         Binding("enter", "open_contact", "Open Person"),

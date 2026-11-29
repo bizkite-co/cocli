@@ -384,9 +384,11 @@ def test_tier3_untangle_person_company_activity_and_person_detail(
     assert len(person_acts) == 1
     assert person_acts[0].title == "Call Recording: (512) 457-4000"
 
-    # Verify PersonDetail renders Works For and Activity History
+    # Verify PersonDetail renders Works For in Context without duplicating Activity History,
+    # and populates activities in the Focus/Content columns
     detail = PersonDetail("richard-bendes")
     md_text = detail._get_person_description()
     assert "**Works For (Org):** higginbotham" in md_text
-    assert "## Activity History" in md_text
-    assert "Call Recording: (512) 457-4000" in md_text
+    assert "## Activity History" not in md_text
+    assert len(detail._activities) == 1
+    assert "Call Recording: (512) 457-4000" in detail._initial_content_markdown()

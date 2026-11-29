@@ -2,12 +2,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Optional, cast
 
+from rich.markdown import Markdown as RichMarkdown
 from textual import events, on
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Container, Horizontal, VerticalScroll
 from textual.message import Message
-from textual.widgets import Input, Label, ListItem, ListView, Markdown
+from textual.widgets import Input, Label, ListItem, ListView, Static
 
 from cocli.application.company_service import (
     get_person_activity,
@@ -84,25 +85,37 @@ class PersonTemplateList(Container):
             )
 
 
+class PreviewMarkdown(Static):
+    """Synchronous Rich Markdown block for live People preview."""
+
+    def __init__(self, source: str = "", *args: Any, **kwargs: Any) -> None:
+        self.source = source
+        super().__init__(RichMarkdown(source), *args, **kwargs)
+
+    def set_markdown(self, source: str) -> None:
+        self.source = source
+        self.update(RichMarkdown(source))
+
+
 class PersonPreview(Container):
     """Right Miller column (Content): live dossier and recent activity preview."""
 
     def compose(self) -> ComposeResult:
         yield Label("CONTENT · PERSON PREVIEW", id="person_preview_header", classes="pane-header")
         yield VerticalScroll(
-            Markdown("Select a person to preview details and activity.", id="person_preview_md"),
+            PreviewMarkdown("Select a person to preview details and activity.", id="person_preview_md"),
             id="person_preview_scroll",
         )
 
     def update_person(self, person_slug: Optional[str]) -> None:
-        md_widget = self.query_one("#person_preview_md", Markdown)
+        md_widget = self.query_one("#person_preview_md", PreviewMarkdown)
         if not person_slug:
-            md_widget.update("Select a person to preview details and activity.")
+            md_widget.set_markdown("Select a person to preview details and activity.")
             return
 
         person = Person.get(person_slug)
         if not person:
-            md_widget.update(f"*{person_slug}*")
+            md_widget.set_markdown(f"*{person_slug}*")
             return
 
         blocks: list[str] = [f"# {person.name or person.slug}"]
@@ -155,7 +168,7 @@ class PersonPreview(Container):
         else:
             blocks.append("*No recorded activity yet. Press Enter / l to open full workspace.*")
 
-        md_widget.update("\n\n".join(blocks))
+        md_widget.set_markdown("\n\n".join(blocks))
 
 
 class PeopleSearchView(Container):
