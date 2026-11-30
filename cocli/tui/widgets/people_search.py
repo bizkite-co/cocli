@@ -2,13 +2,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Optional, cast
 
-from rich.markdown import Markdown as RichMarkdown
 from textual import events, on
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.containers import Container, Horizontal, VerticalScroll
+from textual.containers import Container, VerticalScroll
 from textual.message import Message
-from textual.widgets import Input, Label, ListItem, ListView, Static
+from textual.widgets import Input, Label, ListItem, ListView
 
 from cocli.application.company_service import (
     get_person_activity,
@@ -18,6 +17,7 @@ from cocli.application.roadmap_usage import rank_from_tags, usage_plain
 from cocli.models.people.person import Person
 from cocli.models.phone import render_phone
 
+from .miller import MillerColumns, SyncMarkdown
 from .person_list import PersonList
 
 if TYPE_CHECKING:
@@ -85,16 +85,8 @@ class PersonTemplateList(Container):
             )
 
 
-class PreviewMarkdown(Static):
+class PreviewMarkdown(SyncMarkdown):
     """Synchronous Rich Markdown block for live People preview."""
-
-    def __init__(self, source: str = "", *args: Any, **kwargs: Any) -> None:
-        self.source = source
-        super().__init__(RichMarkdown(source), *args, **kwargs)
-
-    def set_markdown(self, source: str) -> None:
-        self.source = source
-        self.update(RichMarkdown(source))
 
 
 class PersonPreview(Container):
@@ -193,7 +185,7 @@ class PeopleSearchView(Container):
         )
 
     def compose(self) -> ComposeResult:
-        with Horizontal():
+        with MillerColumns():
             yield self.template_list
             yield self.person_list
             yield self.person_preview

@@ -299,6 +299,11 @@ class CocliCommandProvider(Provider):
                 "Switch to the system admin and campaign view.",
             ),
             (
+                "Show Stations (Miller)",
+                app.action_show_stations,
+                "Inspect Queues, Indexes, WAL journals, and Frictionless schemas in Miller columns.",
+            ),
+            (
                 "Focus Sidebar",
                 app.action_focus_sidebar,
                 "Focus the sidebar/template pane in the current view.",
@@ -954,6 +959,8 @@ class CocliApp(App[None]):
                 await self.action_show_events()
             elif self.leader_key_buffer == LEADER_KEY + "a":
                 await self.action_show_admin()
+            elif self.leader_key_buffer == LEADER_KEY + "s":
+                await self.action_show_stations()
 
             self.reset_leader_mode()
             event.stop()
@@ -1585,6 +1592,17 @@ class CocliApp(App[None]):
     # Alias for backward compatibility
     async def action_show_application(self) -> None:
         await self.action_show_admin()
+
+    async def action_show_stations(self) -> None:
+        """Open Admin directly in the 3-column Miller Stations Browser."""
+        await self.action_show_admin()
+        try:
+            app_view = self.query_one(ApplicationView)
+            nav_list = app_view.query_one("#app_nav_list", ListView)
+            nav_list.index = 6
+            app_view.show_category("stations", focus=True)
+        except Exception as exc:
+            tui_debug_log(f"APP: Failed to open stations browser: {exc}")
 
     async def action_refresh_dev(self) -> None:
         """Triggers a local DEV data refresh from PROD."""

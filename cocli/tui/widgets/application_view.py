@@ -30,6 +30,7 @@ from .cluster_view import ClusterView
 from .indexes_view import IndexDetail, IndexSelection
 from .log_viewer import LogViewerModal, capture_logs
 from .queues_view import QueueDetail, QueueSelection
+from .stations_browser import StationsBrowserView
 from .status_view import StatusView
 
 if TYPE_CHECKING:
@@ -89,6 +90,7 @@ class ApplicationView(Container):
                         ListItem(Label("Indexes"), id="nav_indexes"),
                         ListItem(Label("Queues"), id="nav_queues"),
                         ListItem(Label("Operations"), id="nav_operations"),
+                        ListItem(Label("Stations (Miller)"), id="nav_stations"),
                         id="app_nav_list",
                     )
 
@@ -198,6 +200,11 @@ class ApplicationView(Container):
 
                 yield StatusView(id="view_status", classes="category-content-root")
                 yield ClusterView(id="view_cluster", classes="category-content-root")
+                yield StationsBrowserView(
+                    id="view_stations",
+                    classes="category-content-root",
+                    lazy_load=True,
+                )
 
             # Right sidebar for Recent Operations
             with Vertical(id="app_recent_runs"):
@@ -212,15 +219,26 @@ class ApplicationView(Container):
             nav_list = self.query_one("#app_nav_list", ListView)
             nav_list.index = 0
 
-            # Use call_after_refresh to ensure focus sticks
-            def initial_focus() -> None:
-                nav_list.focus()
-
             self.query_one("#op_params_area").display = False
-            # Initial switch - don't steal focus from top nav
-            self.call_after_refresh(self.show_category, "campaigns", focus=False)
-            self.call_after_refresh(initial_focus)
+
+            def initial_setup() -> None:
+                if self.active_category == "operations":
+                    self.show_category("campaigns", focus=False)
+                    nav_list.focus()
+
+            self.call_after_refresh(initial_setup)
             self.update_recent_runs()
+
+    def open_station_in_miller(
+        self, family: Any, station_name: str
+    ) -> None:
+        """Switch Admin to the 3-column Stations Miller browser focused on ``station_name``."""
+        self.app.set_focus(None)
+        nav_list = self.query_one("#app_nav_list", ListView)
+        nav_list.index = 6
+        self.show_category("stations", focus=False)
+        sb = self.query_one("#view_stations", StationsBrowserView)
+        sb.select_station_by_identity(family, station_name, focus_middle=True)
 
     def action_focus_sidebar(self) -> None:
         self.query_one("#app_nav_list", ListView).focus()
@@ -268,8 +286,13 @@ class ApplicationView(Container):
                 self.query_one("#app_nav_list", ListView).focus()
                 event.stop()
                 return
-            # From Status/Cluster views back to Sidebar
-            if focused.id in ["view_status", "view_cluster"]:
+            # From Status/Cluster/Stations views back to Sidebar
+            if focused.id in [
+                "view_status",
+                "view_cluster",
+                "stations-list",
+                "stations-family-list",
+            ]:
                 self.query_one("#app_nav_list", ListView).focus()
                 event.stop()
                 return
@@ -309,6 +332,7 @@ class ApplicationView(Container):
                 "indexes",
                 "queues",
                 "operations",
+                "stations",
             ]
             if index is not None and 0 <= index < len(categories):
                 self.show_category(categories[index])
@@ -360,6 +384,7 @@ class ApplicationView(Container):
                     "sidebar": "sidebar_operations",
                     "view": "view_operations",
                 },
+                "stations": {"sidebar": None, "view": "view_stations"},
             }
 
             target = category_map.get(category, {})
@@ -373,10 +398,13 @@ class ApplicationView(Container):
                 )
 
             sub_nav = self.query_one("#app_sub_nav_container")
-            if category in ["status", "cluster"]:
+            if category in ["status", "cluster", "stations"]:
                 sub_nav.styles.display = "none"
             else:
                 sub_nav.styles.display = "block"
+
+            recent_runs = self.query_one("#app_recent_runs")
+            recent_runs.display = category != "stations"
 
             # 2. Update Content
             main_content = self.query_one("#app_main_content")
@@ -438,10 +466,20 @@ class ApplicationView(Container):
                         )
                 except Exception:
                     pass
+            elif category == "stations":
+                title_label.update("[bold]Stations[/bold]")
+                try:
+                    sb = self.query_one("#view_stations", StationsBrowserView)
+                    sb.reload_stations()
+                except Exception:
+                    pass
 
             def shift_focus() -> None:
                 try:
-                    if category in ["status", "cluster"]:
+                    if category == "stations":
+                        sb = self.query_one("#view_stations", StationsBrowserView)
+                        sb.action_focus_context()
+                    elif category in ["status", "cluster"]:
                         cv = self.app.query_one(f"#{target_view_id}")
                         cv.focus()
                     else:

@@ -55,6 +55,11 @@ class IndexSelection(ListView):
 
 class IndexDetail(VerticalScroll):
     """Detailed view for a specific system index."""
+
+    BINDINGS = [
+        ("m", "explore_miller", "Miller Station"),
+    ]
+
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.active_index: Optional[str] = None
@@ -182,3 +187,21 @@ class IndexDetail(VerticalScroll):
                     dynamic_content.mount(Static(Panel(schema_table, title="Schema (datapackage.json)", border_style="dim white")))
         except Exception:
             pass
+
+    def action_explore_miller(self) -> None:
+        """Open this index directly in the 3-column Miller Stations Browser."""
+        if not self.active_index:
+            return
+        mapping = {
+            "gm_prospects": "google_maps_prospects",
+            "email_index": "emails",
+            "domain_index": "domains",
+            "lifecycle": "lifecycle",
+            "exclusions": "exclude",
+        }
+        station_name = mapping.get(self.active_index, self.active_index)
+        from .application_view import ApplicationView
+
+        for app_view in self.app.query(ApplicationView):
+            app_view.open_station_in_miller("indexes", station_name)
+            return

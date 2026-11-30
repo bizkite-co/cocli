@@ -5,16 +5,13 @@ import re
 import subprocess
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Optional, cast
+from typing import TYPE_CHECKING, Optional, cast
 
-from rich.markdown import Markdown as RichMarkdown
 from textual import events, on
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal, Vertical, VerticalScroll
-from textual.coordinate import Coordinate
-from textual.message import Message
-from textual.widgets import DataTable, Input, Label, ListItem, ListView, Markdown, Static
+from textual.containers import VerticalScroll
+from textual.widgets import DataTable, Input, Label, ListItem, ListView, Markdown
 
 from cocli.application.company_service import (
     get_person_activity,
@@ -37,6 +34,7 @@ from .company_detail import (
     format_activity_datetime,
     format_activity_preview,
 )
+from .miller import MillerColumns, MillerFocusTable, MillerPane, SyncMarkdown
 
 if TYPE_CHECKING:
     from ..app import CocliApp
@@ -56,52 +54,12 @@ class PersonOrgItem(ListItem):
         yield Label(self.org_label)
 
 
-class ActivityContent(Static):
-    """Synchronous Rich Markdown renderer for the right-hand Miller Content column.
-
-    Avoids Textual's async Markdown.update() threadpool executor + DOM block
-    churn so navigating j/k or Up/Down in the Focus table updates Content on
-    the exact same UI frame.
-    """
-
-    def __init__(self, source: str = "", *args: Any, **kwargs: Any) -> None:
-        self.source = source
-        super().__init__(RichMarkdown(source), *args, **kwargs)
-
-    def set_markdown(self, source: str) -> None:
-        self.source = source
-        self.update(RichMarkdown(source))
+class ActivityContent(SyncMarkdown):
+    """Synchronous Rich Markdown renderer for the right-hand Miller Content column."""
 
 
-class PersonActivityTable(DataTable[Any]):
+class PersonActivityTable(MillerFocusTable):
     """Middle Focus column table: chronological activity timeline for this person."""
-
-    class CursorRowChanged(Message):
-        """Posted synchronously whenever the highlighted row index changes."""
-
-        def __init__(self, row: int) -> None:
-            super().__init__()
-            self.row = row
-
-    BINDINGS = [
-        Binding("j", "cursor_down", "Down", show=False),
-        Binding("k", "cursor_up", "Up", show=False),
-    ]
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        kwargs.setdefault("cursor_type", "row")
-        super().__init__(*args, **kwargs)
-        self.border_title = ""
-
-    def watch_title(self, title: str) -> None:
-        self.border_title = ""
-
-    def watch_cursor_coordinate(
-        self, old_coordinate: Coordinate, new_coordinate: Coordinate
-    ) -> None:
-        super().watch_cursor_coordinate(old_coordinate, new_coordinate)
-        if old_coordinate.row != new_coordinate.row:
-            self.post_message(self.CursorRowChanged(new_coordinate.row))
 
 
 class PersonDetail(CocliPanel, can_focus=True):
@@ -153,9 +111,9 @@ class PersonDetail(CocliPanel, can_focus=True):
         self.activity_table = PersonActivityTable(id="person-activity-table")
 
     def compose(self) -> ComposeResult:
-        with Horizontal(id="person-miller-container"):
+        with MillerColumns(id="person-miller-container"):
             # Column 1: Context (Person Profile + Employing Organizations)
-            with Vertical(id="person-context-col", classes="search-pane"):
+            with MillerPane(role="context", id="person-context-col"):
                 yield Label("CONTEXT · PERSON & ORG", classes="pane-header")
                 with VerticalScroll(id="person-context-scroll"):
                     yield Markdown(
@@ -165,7 +123,7 @@ class PersonDetail(CocliPanel, can_focus=True):
                 yield ListView(*self._build_org_items(), id="person-orgs-list")
 
             # Column 2: Focus (Person Activity Timeline)
-            with Vertical(id="person-focus-col", classes="search-pane"):
+            with MillerPane(role="focus", id="person-focus-col"):
                 yield Label(
                     f"FOCUS · ACTIVITY ({len(self._activities)})",
                     id="person-focus-header",
@@ -174,7 +132,7 @@ class PersonDetail(CocliPanel, can_focus=True):
                 yield self.activity_table
 
             # Column 3: Content (Live Full Message / Recording / Transcript Inspector)
-            with Vertical(id="person-content-col", classes="search-pane"):
+            with MillerPane(role="content", id="person-content-col"):
                 yield Label(
                     "CONTENT · ACTIVITY INSPECTOR",
                     id="person-content-header",
@@ -341,8 +299,8 @@ class PersonDetail(CocliPanel, can_focus=True):
         if isinstance(row, int) and 0 <= row < len(self._activities):
             self._render_activity_into_content(self._activities[row])
 
-    @on(PersonActivityTable.CursorRowChanged)
-    def _on_cursor_row_changed(self, event: PersonActivityTable.CursorRowChanged) -> None:
+    @on(MillerFocusTable.CursorRowChanged)
+    def _on_cursor_row_changed(self, event: MillerFocusTable.CursorRowChanged) -> None:
         self._sync_content_to_row(event.row)
 
     @on(DataTable.RowHighlighted, "#person-activity-table")

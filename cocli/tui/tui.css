@@ -160,6 +160,54 @@ CompanySearchView, PeopleSearchView {
     background: #050505;
 }
 
+/* Reusable 3-Column Miller Workspace Layout */
+.miller-columns {
+    width: 100%;
+    height: 1fr;
+    background: #000000;
+}
+
+.miller-context-pane {
+    width: 32;
+    border-right: solid #333333;
+}
+
+.miller-focus-pane {
+    width: 1.2fr;
+    border-right: solid #333333;
+}
+
+.miller-content-pane {
+    width: 1.6fr;
+    background: #050505;
+}
+
+#stations-family-list {
+    height: 6;
+    border-bottom: solid #222222;
+}
+
+#stations-list {
+    height: 1fr;
+}
+
+#stations-breadcrumb {
+    height: 1;
+    padding: 0 1;
+    background: #0d0d0d;
+    color: #00cccc;
+    border-top: solid #222222;
+}
+
+#stations-focus-table {
+    height: 1fr;
+}
+
+#stations-content-scroll {
+    height: 1fr;
+    padding: 0 1;
+}
+
 /* 3-Column Miller PersonDetail Workspace (Context | Focus | Content) */
 #person-miller-container {
     width: 100%;

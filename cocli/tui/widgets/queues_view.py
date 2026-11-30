@@ -50,6 +50,7 @@ class QueueDetail(RemotePullMixin, VerticalScroll):
 
     BINDINGS = [
         ("p", "pull_remote", "Pull"),
+        ("m", "explore_miller", "Miller Station"),
         ("s p", "sync_pending", "sp: Sync Pending"),
         ("s c", "sync_completed", "sc: Sync Completed"),
     ]
@@ -282,6 +283,16 @@ class QueueDetail(RemotePullMixin, VerticalScroll):
         await asyncio.to_thread(app.services.reporting_service.get_campaign_stats)
         self.refresh_counts()
         return f"Pulled {queue_name}"
+
+    def action_explore_miller(self) -> None:
+        """Open this queue directly in the 3-column Miller Stations Browser."""
+        if not self.active_queue:
+            return
+        from .application_view import ApplicationView
+
+        for app_view in self.app.query(ApplicationView):
+            app_view.open_station_in_miller("queues", self.active_queue.name)
+            return
 
     def action_sync_pending(self) -> None:
         if self.active_queue:
