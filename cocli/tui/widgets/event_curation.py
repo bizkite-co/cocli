@@ -13,7 +13,9 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.message import Message
 from textual.widgets import Label, ListItem, ListView, Static
 
+from ...core.paths import paths
 from ...models.campaigns.events import Event
+from ..breadcrumb import format_locator
 from .master_detail import MasterDetailView
 
 logger = logging.getLogger(__name__)
@@ -108,6 +110,19 @@ class EventCurationView(MasterDetailView):
         self.event_list = ListView(id="event-list")
         self.event_detail = EventDetail(id="event-detail")
         super().__init__(master=self.event_list, detail=self.event_detail, master_width=40, **kwargs)
+
+    def get_breadcrumb_locator(self) -> str:
+        app = cast("CocliApp", self.app)
+        campaign = app.services.campaign_name or "roadmap"
+        events_path = paths.campaign(campaign).queue("events").path
+        ev = self.event_detail.event
+        if ev is not None:
+            return format_locator(
+                ["Events", ev.name],
+                events_path,
+                is_dir_hint=True,
+            )
+        return format_locator(["Events"], events_path, is_dir_hint=True)
 
     async def on_mount(self) -> None:
         self.refresh_events()

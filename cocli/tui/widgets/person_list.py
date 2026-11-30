@@ -10,9 +10,11 @@ from textual.widgets import Input, Label, ListItem, ListView
 
 if TYPE_CHECKING:
     from ..app import CocliApp
+from cocli.core.paths import paths
 from cocli.models.search import SearchResult
 
 from ..base import CocliPanel
+from ..breadcrumb import format_locator
 from .inputs import CocliSearchInput
 from .list_filter import (
     ListFilterState,
@@ -90,6 +92,18 @@ class PersonList(CocliPanel):
         else:
             self.run_search("")
         self.focus_list()
+
+    def get_breadcrumb_locator(self) -> str:
+        lv = self.query_one("#person_list_view", ListView)
+        idx = lv.index
+        if isinstance(idx, int) and 0 <= idx < len(self.filtered_fz_items):
+            slug = self.filtered_fz_items[idx].slug
+            if slug:
+                return format_locator(
+                    ["People", slug],
+                    paths.people.entry(slug).path / f"{slug}.md",
+                )
+        return format_locator(["People"], paths.people.path, is_dir_hint=True)
 
     def focus_list(self) -> None:
         """Move focus to the result list so j/k/l drive the cursor."""

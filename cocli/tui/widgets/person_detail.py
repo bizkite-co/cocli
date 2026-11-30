@@ -29,6 +29,7 @@ from cocli.models.social import SOCIAL_URL_FIELDS
 from cocli.utils.open_url import open_local_path, open_url
 
 from ..base import CocliPanel
+from ..breadcrumb import format_locator
 from .company_detail import (
     PREVIEW_MAX_LINES,
     format_activity_datetime,
@@ -623,6 +624,27 @@ class PersonDetail(CocliPanel, can_focus=True):
                 self.activity_table.action_cursor_up()
                 event.prevent_default()
                 event.stop()
+
+    def get_breadcrumb_locator(self) -> str:
+        """Return paste-ready breadcrumb + data path for PersonDetail."""
+        person_file = paths.people.entry(self.person_slug).path / f"{self.person_slug}.md"
+        orgs_lv = self.query_one("#person-orgs-list", ListView)
+        if orgs_lv.has_focus and isinstance(orgs_lv.highlighted_child, PersonOrgItem):
+            org_slug = orgs_lv.highlighted_child.company_slug
+            return format_locator(
+                ["People", self.person_slug, "Works For", org_slug],
+                paths.companies.entry(org_slug).index,
+            )
+
+        act = self._selected_activity()
+        if act is not None:
+            act_label = f"{act.timestamp.strftime('%Y-%m-%d')} {act.title}"
+            return format_locator(
+                ["People", self.person_slug, f"Activity: {act_label}"],
+                act.file_path or person_file,
+            )
+
+        return format_locator(["People", self.person_slug], person_file)
 
     def _get_person_description(self) -> str:
         if not self.person:

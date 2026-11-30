@@ -28,6 +28,7 @@ from ...models.companies.note import Note
 from ...models.phone import as_phone_number, render_phone
 from ...utils.open_url import open_local_path, open_url
 from ..base import CocliPanel
+from ..breadcrumb import format_locator
 from .company_local_time import CompanyLocalTime
 from .confirm_screen import ConfirmScreen
 from .mark_prefix import MarkPrefixMixin
@@ -607,6 +608,46 @@ class CompanyDetail(MarkPrefixMixin, Container):
             self.panel_contacts,
             self.panel_activity,
         ]
+
+    def get_breadcrumb_locator(self) -> str:
+        """Return paste-ready breadcrumb + data path for active CompanyDetail quadrant."""
+        comp = self.company_data.get("company") or {}
+        slug = str(comp.get("slug") or "unknown")
+        comp_index = paths.companies.entry(slug).index
+
+        if self.panel_contacts.has_focus or self.panel_contacts.has_focus_within:
+            contacts = list(self.company_data.get("contacts") or [])
+            row = self.contacts_table.cursor_row
+            if isinstance(row, int) and 0 <= row < len(contacts):
+                c = contacts[row]
+                p_slug = str(c.get("slug") or "")
+                c_label = p_slug or str(c.get("name") or "contact")
+                target_path = (
+                    paths.people.entry(p_slug).path / f"{p_slug}.md"
+                    if p_slug
+                    else comp_index
+                )
+                return format_locator(
+                    ["Companies", slug, "Contacts", c_label], target_path
+                )
+            return format_locator(["Companies", slug, "Contacts"], comp_index)
+
+        if self.panel_activity.has_focus or self.panel_activity.has_focus_within:
+            row = self.activity_table.cursor_row
+            if isinstance(row, int) and 0 <= row < len(self._activity_row_items):
+                act = self._activity_row_items[row]
+                if act is not None:
+                    act_lbl = f"{act.timestamp.strftime('%Y-%m-%d')} {act.title}"
+                    return format_locator(
+                        ["Companies", slug, "Activity", act_lbl],
+                        act.file_path or comp_index,
+                    )
+            return format_locator(["Companies", slug, "Activity"], comp_index)
+
+        if self.info_table.has_focus:
+            return format_locator(["Companies", slug, "Info"], comp_index)
+
+        return format_locator(["Companies", slug], comp_index)
 
     def compose(self) -> ComposeResult:
         with Vertical(id="company-detail-root"):

@@ -14,9 +14,11 @@ from cocli.application.company_service import (
     resolve_company_slugs_for_person,
 )
 from cocli.application.roadmap_usage import rank_from_tags, usage_plain
+from cocli.core.paths import paths
 from cocli.models.people.person import Person
 from cocli.models.phone import render_phone
 
+from ..breadcrumb import format_locator
 from .miller import MillerColumns, SyncMarkdown
 from .person_list import PersonList
 
@@ -218,6 +220,23 @@ class PeopleSearchView(Container):
             self.person_preview.update_person(message.person_slug)
         else:
             self.person_preview.update_person(message.person_slug)
+
+    def get_breadcrumb_locator(self) -> str:
+        lv = self.template_list.query_one("#people_template_list", ListView)
+        seg = "All People"
+        if isinstance(lv.highlighted_child, PersonFilterTemplateItem):
+            seg = lv.highlighted_child.template_label
+
+        p_lv = self.person_list.query_one("#person_list_view", ListView)
+        idx = p_lv.index
+        if isinstance(idx, int) and 0 <= idx < len(self.person_list.filtered_fz_items):
+            slug = self.person_list.filtered_fz_items[idx].slug
+            if slug:
+                return format_locator(
+                    ["People", seg, slug],
+                    paths.people.entry(slug).path / f"{slug}.md",
+                )
+        return format_locator(["People", seg], paths.people.path, is_dir_hint=True)
 
     def on_key(self, event: events.Key) -> None:
         if getattr(self.app, "leader_mode", False) or isinstance(self.app.focused, Input):

@@ -32,6 +32,7 @@ from ..core.config import (
     is_campaign_overridden,
 )
 from ..utils.browser_manager import BrowserManager
+from .breadcrumb import BreadcrumbProvider, format_locator
 from .calling_palette import CallingPaletteEntry, calling_palette_entries
 from .navigation import NavNode, ProcessRun
 from .navigation_manager import NavigationStateManager
@@ -304,6 +305,11 @@ class CocliCommandProvider(Provider):
                 "Inspect Queues, Indexes, WAL journals, and Frictionless schemas in Miller columns.",
             ),
             (
+                "Copy Breadcrumb",
+                app.action_copy_breadcrumb,
+                "Copy the current navigation breadcrumb and data path to clipboard.",
+            ),
+            (
                 "Focus Sidebar",
                 app.action_focus_sidebar,
                 "Focus the sidebar/template pane in the current view.",
@@ -519,6 +525,7 @@ class CocliApp(App[None]):
         ("t", "focus_templates", "Templates"),
         Binding("ctrl+p", "command_palette", "Commands", show=True),
         Binding("y", "open_campaign_yazi", "Yazi"),
+        Binding("Y", "copy_breadcrumb", "Copy Path", show=True),
     ]
 
     leader_mode: bool = False
@@ -568,6 +575,7 @@ class CocliApp(App[None]):
         self._return_to_messages_flag = False
         self._return_to_messages_section: Optional[str] = None
         self._return_to_company_slug: Optional[str] = None
+        self.last_copied_breadcrumb: str = ""
 
         # Explicitly ensure the OperationService uses our shared services container
         # to prevent it from spawning its own ServiceContainer (which breaks mocks)
@@ -961,6 +969,8 @@ class CocliApp(App[None]):
                 await self.action_show_admin()
             elif self.leader_key_buffer == LEADER_KEY + "s":
                 await self.action_show_stations()
+            elif self.leader_key_buffer == LEADER_KEY + "y":
+                self.action_copy_breadcrumb()
 
             self.reset_leader_mode()
             event.stop()
@@ -974,6 +984,57 @@ class CocliApp(App[None]):
     def reset_leader_mode(self) -> None:
         self.leader_mode = False
         self.leader_key_buffer = ""
+
+    def check_action(
+        self, action: str, parameters: tuple[object, ...]
+    ) -> bool | None:
+        if action in ("copy_breadcrumb", "open_campaign_yazi") and isinstance(
+            self.focused, (Input, TextArea)
+        ):
+            return False
+        return True
+
+    def resolve_current_breadcrumb(self) -> str:
+        """Resolve the innermost active ``BreadcrumbProvider`` locator."""
+        node: Any = self.focused
+        while node is not None:
+            if (
+                isinstance(node, BreadcrumbProvider)
+                and getattr(node, "display", True)
+                and getattr(node, "visible", True)
+            ):
+                return node.get_breadcrumb_locator()
+            node = getattr(node, "parent", None)
+
+        try:
+            content = self.query_one("#app_content", Container)
+            for child in reversed(list(content.children)):
+                if (
+                    isinstance(child, BreadcrumbProvider)
+                    and child.display
+                    and child.visible
+                ):
+                    return child.get_breadcrumb_locator()
+        except Exception:
+            pass
+
+        from ..core.paths import paths
+
+        campaign = self.services.campaign_name
+        if campaign:
+            return format_locator(
+                ["cocli", campaign],
+                paths.campaign(campaign).path,
+                is_dir_hint=True,
+            )
+        return format_locator(["cocli"], paths.root, is_dir_hint=True)
+
+    def action_copy_breadcrumb(self) -> None:
+        """Copy the current navigation breadcrumb + relative data path to clipboard."""
+        locator = self.resolve_current_breadcrumb()
+        self.last_copied_breadcrumb = locator
+        self.copy_to_clipboard(locator)
+        self.notify(f"Copied: {locator}", timeout=5)
 
     def copy_to_clipboard(self, text: str) -> None:
         super().copy_to_clipboard(text)

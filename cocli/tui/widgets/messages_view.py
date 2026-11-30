@@ -2,16 +2,22 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 from textual import events, on
 from textual.app import ComposeResult
 from textual.containers import Container, Horizontal, Vertical
 from textual.widgets import Label, ListItem, ListView
 
+from cocli.core.paths import paths
+
+from ..breadcrumb import format_locator
 from .draft_messages_view import DraftMessagesView
 from .initiatives_view import InitiativesView
 from .recent_messages_view import RecentMessagesView
+
+if TYPE_CHECKING:
+    from ..app import CocliApp
 
 
 class MessagesSectionItem(ListItem):
@@ -48,6 +54,18 @@ class MessagesView(Container):
         self.section_list.index = 0
         await self._show_section("drafts", focus=False)
         self.action_focus_master()
+
+    def get_breadcrumb_locator(self) -> str:
+        app = cast("CocliApp", self.app)
+        campaign = app.services.campaign_name or "roadmap"
+        sec = "Draft Messages"
+        if isinstance(self.section_list.highlighted_child, MessagesSectionItem):
+            sec = self.section_list.highlighted_child.label
+        return format_locator(
+            ["Messages", sec],
+            paths.campaign(campaign).path,
+            is_dir_hint=True,
+        )
 
     def action_focus_sidebar(self) -> None:
         self.action_focus_master()

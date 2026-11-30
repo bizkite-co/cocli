@@ -22,8 +22,10 @@ from textual.widgets import (
     Static,
 )
 
+from cocli.core.paths import paths
 from cocli.models.campaigns.campaign import Campaign
 
+from ..breadcrumb import format_locator
 from .campaign_detail import CampaignDetail
 from .campaign_selection import CampaignSelection
 from .cluster_view import ClusterView
@@ -228,6 +230,82 @@ class ApplicationView(Container):
 
             self.call_after_refresh(initial_setup)
             self.update_recent_runs()
+
+    def get_breadcrumb_locator(self) -> str:
+        """Return paste-ready breadcrumb + data path for the active Admin subview."""
+        app = cast("CocliApp", self.app)
+        campaign = app.services.campaign_name or "roadmap"
+
+        if self.active_category == "stations":
+            sb = self.query_one("#view_stations", StationsBrowserView)
+            return sb.get_breadcrumb_locator()
+
+        if self.active_category == "queues":
+            q_detail = self.query_one("#queue_detail", QueueDetail)
+            if q_detail.active_queue is not None:
+                q_name = q_detail.active_queue.name
+                return format_locator(
+                    ["Admin", "Queues", q_name],
+                    paths.campaign(campaign).queue(q_name).path,
+                    is_dir_hint=True,
+                )
+            return format_locator(
+                ["Admin", "Queues"],
+                paths.campaign(campaign).queues,
+                is_dir_hint=True,
+            )
+
+        if self.active_category == "indexes":
+            idx_detail = self.query_one("#index_detail", IndexDetail)
+            if idx_detail.active_index:
+                idx_map = {
+                    "gm_prospects": "google_maps_prospects",
+                    "email_index": "emails",
+                    "domain_index": "domains",
+                    "lifecycle": "lifecycle",
+                    "exclusions": "exclude",
+                }
+                mapped = idx_map.get(idx_detail.active_index, idx_detail.active_index)
+                target_path = (
+                    paths.indexes / "domains"
+                    if mapped == "domains"
+                    else paths.campaign(campaign).index(mapped).path
+                )
+                return format_locator(
+                    ["Admin", "Indexes", mapped], target_path, is_dir_hint=True
+                )
+            return format_locator(
+                ["Admin", "Indexes"],
+                paths.campaign(campaign).indexes,
+                is_dir_hint=True,
+            )
+
+        if self.active_category == "campaigns":
+            c_lv = self.query_one("#sidebar_campaigns", ListView)
+            item = c_lv.highlighted_child
+            c_name = (
+                str(item.id).replace("camp_", "")
+                if item and item.id
+                else campaign
+            )
+            return format_locator(
+                ["Admin", "Campaigns", c_name],
+                paths.campaign(c_name).config,
+            )
+
+        if self.active_category == "operations":
+            op_part = self.active_op_id or "none"
+            return format_locator(
+                ["Admin", "Operations", op_part],
+                paths.campaign(campaign).path,
+                is_dir_hint=True,
+            )
+
+        return format_locator(
+            ["Admin", self.active_category.title()],
+            paths.campaign(campaign).path,
+            is_dir_hint=True,
+        )
 
     def open_station_in_miller(
         self, family: Any, station_name: str

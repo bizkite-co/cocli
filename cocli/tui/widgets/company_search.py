@@ -1,12 +1,20 @@
+from typing import TYPE_CHECKING, cast
+
 from textual import events, on
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Container, Horizontal
-from textual.widgets import Input
+from textual.widgets import Input, ListView
 
+from cocli.core.paths import paths
+
+from ..breadcrumb import format_locator
 from .company_list import CompanyList
 from .company_preview import CompanyPreview
 from .template_list import TemplateList
+
+if TYPE_CHECKING:
+    from ..app import CocliApp
 
 
 class CompanySearchView(Container):
@@ -56,6 +64,30 @@ class CompanySearchView(Container):
         self, message: CompanyList.CompanyHighlighted
     ) -> None:
         await self.company_preview.update_preview(message.company)
+
+    def get_breadcrumb_locator(self) -> str:
+        tpl_lv = self.template_list.query_one(ListView)
+        tpl_item = tpl_lv.highlighted_child
+        tpl_label = str(getattr(tpl_item, "id", None) or "all").replace("tpl_", "")
+
+        comp_lv = self.company_list.query_one("#company_list_view", ListView)
+        idx = comp_lv.index
+        if isinstance(idx, int) and 0 <= idx < len(self.company_list.filtered_fz_items):
+            item = self.company_list.filtered_fz_items[idx]
+            slug = item.slug
+            if slug:
+                comp_file = paths.companies.entry(slug).index
+                if comp_file.exists():
+                    return format_locator(["Companies", tpl_label, slug], comp_file)
+                app = cast("CocliApp", self.app)
+                campaign = app.services.campaign_name or "roadmap"
+                return format_locator(
+                    ["Companies", tpl_label, f"{slug} (unmaterialized prospect)"],
+                    paths.campaign(campaign).index("google_maps_prospects").checkpoint,
+                )
+        return format_locator(
+            ["Companies", tpl_label], paths.companies.path, is_dir_hint=True
+        )
 
     def action_focus_template(self) -> None:
         self.template_list.focus_list()

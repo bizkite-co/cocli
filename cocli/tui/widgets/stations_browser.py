@@ -31,9 +31,11 @@ from cocli.application.station_browser_service import (
     list_focus_nodes,
     list_station_descriptors,
     render_inspector_markdown,
+    resolve_schema_for_path,
 )
 from cocli.core.paths import paths
 
+from ..breadcrumb import format_locator
 from .inputs import CocliSearchInput
 from .list_filter import (
     ListFilterState,
@@ -460,6 +462,64 @@ class StationsBrowserView(RemotePullMixin, Container, can_focus=True):
             return False
 
         return False
+
+    def get_breadcrumb_locator(self) -> str:
+        """Return paste-ready breadcrumb + data path (with #L<row> for USV records)."""
+        if not self._active_station:
+            return format_locator(
+                ["Stations"], paths.campaign(self._campaign_name()).path, is_dir_hint=True
+            )
+
+        st = self._active_station
+        station_tag = f"{st.family}:{st.name}"
+        if self._inspector_mode != "data":
+            station_tag = f"{station_tag} ({self._inspector_mode})"
+        trail: list[str] = ["Stations", station_tag]
+
+        target = self._current_target_path() or st.root_path
+        if target != st.root_path:
+            try:
+                rel_sub = str(target.relative_to(st.root_path))
+                trail.append(rel_sub)
+            except ValueError:
+                trail.append(target.name)
+
+        if self._filter_state.committed.strip():
+            trail.append(f"/{self._filter_state.committed.strip()}")
+
+        node = self._selected_focus_node()
+        if self._inspector_mode == "schema":
+            schema = resolve_schema_for_path(st, node.path if node else target)
+            if schema.datapackage_path is not None:
+                return format_locator(trail, schema.datapackage_path)
+
+        if node is not None:
+            if node.kind == "usv_row":
+                entity_hint = node.company_slug or node.person_slug or ""
+                row_lbl = f"#L{node.row_number}" + (
+                    f" ({entity_hint})" if entity_hint else ""
+                )
+                if not trail[-1].endswith(node.path.name):
+                    trail.append(f"{node.path.name}{row_lbl}")
+                else:
+                    trail[-1] = f"{trail[-1]}{row_lbl}"
+                return format_locator(
+                    trail, node.path, line_number=node.row_number
+                )
+
+            clean_name = (
+                node.label.split(" ", 1)[1]
+                if " " in node.label and not node.label[0].isalnum()
+                else node.label
+            )
+            trail.append(clean_name)
+            return format_locator(
+                trail,
+                node.path,
+                is_dir_hint=node.kind in ("phase", "dir"),
+            )
+
+        return format_locator(trail, target, is_dir_hint=target.is_dir())
 
     def remote_pull_label(self) -> str:
         if self._active_station and self._active_station.family == "queues":
