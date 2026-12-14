@@ -16,6 +16,7 @@ from cdk_scraper_deployment.testimonials_stack import (
     UNSUBSCRIBE_FIELDS,
     FormIntakeStack,
 )
+from cdk_scraper_deployment.sms_consent_stack import SmsConsentStack
 from constructs import IConstruct
 
 # Stack id prefixes that get the 14-day (not 3-day) log retention below -
@@ -124,7 +125,10 @@ else:
 # time, so a mismatch here shows up as deploy-time errors ("SSM parameter
 # /cdk-bootstrap/<default qualifier>/version not found") even though the
 # bootstrap stack itself is healthy. Leave unset to use CDK's own default.
-bootstrap_qualifier = aws_config.get("bootstrap_qualifier")
+bootstrap_qualifier = (
+    app.node.try_get_context("bootstrap_qualifier")
+    or aws_config.get("bootstrap_qualifier")
+)
 main_synthesizer = cdk.DefaultStackSynthesizer(qualifier=bootstrap_qualifier) if bootstrap_qualifier else None
 
 # Determine the RPi user name (defaulting to the profile name used)
@@ -246,6 +250,24 @@ if outreach_domain:
         queue_name="unsubscribes",
         fields=UNSUBSCRIBE_FIELDS,
         event_prefix="unsubscribe_request",
+    )
+
+# The SMS consent form is hosted on the public BizKite site, while its
+# submissions are stored in the configured campaign data bucket. Keep the
+# origin explicit at synth/deploy time so this endpoint is not accidentally
+# enabled for unrelated campaign websites.
+sms_consent_origin = app.node.try_get_context("sms_consent_origin")
+if sms_consent_origin:
+    if not str(sms_consent_origin).startswith("https://"):
+        raise ValueError("sms_consent_origin must be an HTTPS origin")
+    SmsConsentStack(
+        app,
+        f"CocliSmsConsentStack-{campaign_name}",
+        env=env,
+        synthesizer=main_synthesizer,
+        campaign_name=campaign_name,
+        data_bucket_name=data_bucket_name,
+        allowed_origin=str(sms_consent_origin).rstrip("/"),
     )
 
 app.synth()

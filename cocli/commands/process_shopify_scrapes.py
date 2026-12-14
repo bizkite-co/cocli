@@ -1,48 +1,63 @@
+from pathlib import Path
+
 import typer
-from rich.console import Console
 
 from cocli.core.config import get_scraped_data_dir
+from cocli.models.shopify_myip import ShopifyMyIpRecord
+from cocli.scrapers.shopify_domain_store import ShopifyDomainStore, iter_scrape_rows
 
 app = typer.Typer()
-console = Console()
+
 
 @app.command()
 def process_shopify_scrapes(
-    output_filename: str = typer.Option("index.csv", "--output", "-o", help="Output filename for the compiled data."),
+    output_index: Path | None = typer.Option(
+        None, "--output-index", help="Optionally export a flat USV index after importing."
+    ),
 ) -> None:
-    """
-    Compiles and deduplicates scraped Shopify data from multiple CSV files into a single index file.
-    """
-    import pandas as pd  # Lazy import
-    
+    """Deduplicate legacy scrape files into append-only Frictionless USV shards."""
     shopify_csv_dir = get_scraped_data_dir() / "shopify_csv"
     if not shopify_csv_dir.exists():
-        console.print(f"[bold red]Error:[/bold red] Directory not found: {shopify_csv_dir}")
+        typer.echo(f"Error: Directory not found: {shopify_csv_dir}", err=True)
         raise typer.Exit(code=1)
 
-    csv_files = [f for f in shopify_csv_dir.glob("*.csv") if f.name != output_filename]
-    if not csv_files:
-        console.print("[bold yellow]Warning:[/bold yellow] No CSV files found to process.")
-        raise typer.Exit()
-
-    all_data = []
-    for csv_file in csv_files:
+    store = ShopifyDomainStore(shopify_csv_dir)
+    existing_domains = {row["domain"] for row in store.records()}
+    pending: dict[str, dict[str, str]] = {}
+    source_files = sorted(
+        path for path in shopify_csv_dir.iterdir()
+        if path.suffix in {".csv", ".usv"}
+        and (output_index is None or path.resolve() != output_index.expanduser().resolve())
+        and path.name != "index.csv"
+    )
+    imported_rows = 0
+    for source in source_files:
         try:
-            df = pd.read_csv(csv_file)
-            # Clean up the Website column
-            df["domain"] = df["Website"].apply(lambda x: x.split('/')[-1])
-            df = df.rename(columns={"Popularity_Visitors_Per_Day": "visits_per_day", "Scrape_Date": "scraped_date"})
-            all_data.append(df[["domain", "visits_per_day", "scraped_date"]])
-        except Exception as e:
-            console.print(f"[bold yellow]Warning:[/bold yellow] Could not process file {csv_file.name}: {e}")
+            for row in iter_scrape_rows(source):
+                domain = row["domain"]
+                if domain not in existing_domains:
+                    previous = pending.get(domain)
+                    if previous is None or row.get("scraped_date", "") > previous.get("scraped_date", ""):
+                        pending[domain] = row
+                imported_rows += 1
+        except (OSError, UnicodeError, ValueError) as exc:
+            typer.echo(f"Warning: Could not process {source.name}: {exc}", err=True)
 
-    if not all_data:
-        console.print("[bold red]Error:[/bold red] No data could be processed from the CSV files.")
-        raise typer.Exit(code=1)
+    for row in pending.values():
+        store.append_if_absent(row)
+    records = store.records()
 
-    compiled_df = pd.concat(all_data, ignore_index=True)
-    compiled_df = compiled_df.drop_duplicates(subset=["domain"], keep="last")
-    
-    output_path = shopify_csv_dir / output_filename
-    compiled_df.to_csv(output_path, index=False)
-    console.print(f"Successfully compiled {len(compiled_df)} unique domains into {output_path}")
+    if output_index is not None:
+        output_index = output_index.expanduser()
+        output_index.parent.mkdir(parents=True, exist_ok=True)
+        temporary_path = output_index.with_suffix(output_index.suffix + ".tmp")
+        with temporary_path.open("w", encoding="utf-8") as handle:
+            handle.write(ShopifyMyIpRecord.get_header())
+            for row in records:
+                handle.write(ShopifyMyIpRecord.model_validate(row).to_usv())
+        temporary_path.replace(output_index)
+
+    typer.echo(
+        f"Imported {imported_rows} source rows; DuckDB found {len(records)} unique domains "
+        f"across the Frictionless shards in {shopify_csv_dir / 'domains'}."
+    )

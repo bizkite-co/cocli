@@ -370,6 +370,22 @@ class S3CampaignPaths:
         return f"{self.root}config.toml"
 
 
+class S3TwilioCampaignPaths:
+    """Campaign-scoped Twilio event and consent-index keys."""
+
+    def __init__(self, campaign_slug: str):
+        self.slug = campaign_slug
+        self.root = f"twilio/{campaign_slug}/"
+        self.consent_root = self.root + "consent/"
+
+    @property
+    def consent_index(self) -> str:
+        return self.consent_root + "index.usv"
+
+    def consent_event(self, event_id: str) -> str:
+        return f"{self.consent_root}events/{event_id}.json"
+
+
 
 class S3DataPaths:
     def bucket(self, base_name: str) -> str:
@@ -387,6 +403,9 @@ class S3DataPaths:
 
     def campaign(self, slug: str) -> S3CampaignPaths:
         return S3CampaignPaths(slug)
+
+    def twilio_campaign(self, slug: str) -> S3TwilioCampaignPaths:
+        return S3TwilioCampaignPaths(slug)
 
     def company(self, slug: str) -> str:
         return f"companies/{slug}/"
@@ -438,6 +457,10 @@ class DataPaths:
 
     def campaign(self, slug: str) -> CampaignPaths:
         return CampaignPaths(lambda: self.root / "campaigns" / slug)
+
+    def twilio_campaign(self, slug: str) -> PathObject:
+        """Local mirror for Twilio data stored under twilio/<campaign>/."""
+        return PathObject(lambda: self.root / "twilio" / slug)
 
     @property
     def companies(self) -> CollectionPaths:

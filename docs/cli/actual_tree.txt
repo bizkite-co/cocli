@@ -101,11 +101,19 @@ cocli
     calling - Configure the phone-dialer provider.
         balance - Check the Twilio account balance and report whether it is low.
             --refresh/-r (boolean)
+        consent-check - Check the current S3 consent index before a customer-care SMS reply.
+            phone (text) [required]
+            --campaign/-c (text)
+            --purpose (text)
         inspect-recordings - Read-only inspection: list recent Twilio calls, their recordings, and
             --call-sid (text)
             --limit/-l (integer)
         phone-status - Inspect Twilio incoming phone number configuration, capabilities, and active webhooks.
             --phone/-p (text)
+        send-reply - Send a customer-care SMS only when the S3 consent index allows it.
+            phone (text) [required]
+            message (text) [required]
+            --campaign/-c (text)
         set-app-id - Save the Edge PWA app-id for the Google Voice provider.
             app_id (text) [required]
         set-provider - Set the calling provider ('google_voice', 'twilio', 'quo', 'openphone', or 'browser_tab').
@@ -667,8 +675,8 @@ cocli
     next - Lists upcoming meetings and allows interactive selection.
     open-company-folder - Open the company's folder in nvim.
         company_name (text) [required]
-    process-shopify-scrapes - Compiles and deduplicates scraped Shopify data from multiple CSV files into a single index file.
-        --output/-o (text)
+    process-shopify-scrapes - Deduplicate legacy scrape files into append-only Frictionless USV shards.
+        --output-index (path)
     query - Commands for querying company data.
         query-prospects-location - Find prospects within a certain radius of a city, using the prospects CSV for speed.
             city (text) [required]

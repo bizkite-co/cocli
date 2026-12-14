@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from pathlib import Path
 from typing import Any, cast
@@ -51,6 +52,58 @@ async def new_enrichment_context(browser: Browser) -> BrowserContext:
     context = await browser.new_context(
         user_agent=USER_AGENT, extra_http_headers=ANTI_BOT_HEADERS
     )
+    await setup_stealth_context(context)
+    return context
+
+
+async def launch_persistent_enrichment_context(
+    playwright: Any,
+    user_data_dir: Path,
+    *,
+    headless: bool = True,
+    storage_state: Path | None = None,
+    **context_options: Any,
+) -> BrowserContext:
+    """Launch a reusable browser profile with cocli's enrichment settings."""
+    launch_options = {
+        "user_data_dir": str(user_data_dir),
+        "headless": headless,
+        "args": _LAUNCH_ARGS,
+        "user_agent": USER_AGENT,
+        "extra_http_headers": ANTI_BOT_HEADERS,
+        **context_options,
+    }
+    try:
+        context = cast(
+            BrowserContext,
+            await playwright.chromium.launch_persistent_context(
+                channel="msedge", **launch_options
+            ),
+        )
+    except Exception:
+        context = cast(
+            BrowserContext,
+            await playwright.chromium.launch_persistent_context(**launch_options),
+        )
+
+    # Migrate a session captured by the earlier, non-persistent scraper into
+    # the browser profile once. Later runs keep it in the profile itself.
+    if storage_state is not None and storage_state.exists():
+        state = json.loads(storage_state.read_text(encoding="utf-8"))
+        cookies = state.get("cookies", [])
+        if cookies:
+            await context.add_cookies(cookies)
+        for origin_state in state.get("origins", []):
+            origin = json.dumps(origin_state.get("origin", ""))
+            entries = json.dumps(origin_state.get("localStorage", []))
+            await context.add_init_script(
+                "(() => {"
+                f"if (location.origin === {origin}) {{"
+                f"for (const item of {entries}) "
+                "localStorage.setItem(item.name, item.value);"
+                "}})();"
+            )
+
     await setup_stealth_context(context)
     return context
 

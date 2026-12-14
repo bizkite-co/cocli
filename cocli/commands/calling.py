@@ -192,6 +192,102 @@ def sync_messages(
             console.print("[dim]No incoming SMS messages found on Twilio.[/dim]")
 
 
+@app.command("consent-check")
+def consent_check(
+    phone: str = typer.Argument(..., help="Recipient phone number to check"),
+    campaign: Optional[str] = typer.Option(
+        None, "--campaign", "-c", help="Campaign name (defaults to active campaign)"
+    ),
+    purpose: str = typer.Option(
+        "customer-care-replies", "--purpose", help="SMS purpose covered by consent"
+    ),
+) -> None:
+    """Check the current S3 consent index before a customer-care SMS reply."""
+    from ..application.sms_consent_service import lookup_sms_consent
+
+    try:
+        consent = lookup_sms_consent(
+            phone, campaign_name=campaign, purpose=purpose
+        )
+    except Exception as exc:
+        console.print(f"[bold red]Consent status unavailable:[/] {exc}")
+        raise typer.Exit(code=2) from exc
+
+    if consent.opted_in and consent.purpose == purpose:
+        console.print(
+            f"[bold green]SMS consent is active for {consent.phone_e164} "
+            f"({consent.purpose}, updated {consent.updated_at_utc}).[/bold green]"
+        )
+        return
+
+    console.print(
+        f"[bold yellow]No active {purpose} consent for {consent.phone_e164} "
+        f"(current status: {consent.status}).[/bold yellow]"
+    )
+    raise typer.Exit(code=1)
+
+
+@app.command("send-reply")
+def send_reply(
+    phone: str = typer.Argument(..., help="Customer phone number to reply to"),
+    message: str = typer.Argument(..., help="Customer-care reply text"),
+    campaign: Optional[str] = typer.Option(
+        None, "--campaign", "-c", help="Campaign name (defaults to active campaign)"
+    ),
+) -> None:
+    """Send a customer-care SMS only when the S3 consent index allows it."""
+    from datetime import UTC, datetime
+
+    from ..application.company_service import find_company_by_phone
+    from ..application.sms_consent_service import require_sms_consent
+    from ..core.paths import paths
+    from ..models.companies.sms_note import SmsNote
+
+    campaign_name = campaign or get_campaign()
+    try:
+        consent = require_sms_consent(
+            phone,
+            campaign_name=campaign_name,
+            purpose="customer-care-replies",
+        )
+    except Exception as exc:
+        console.print(f"[bold red]SMS reply blocked:[/] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    provider = get_calling_provider(campaign_name)
+    if not isinstance(provider, TwilioBridgeCallingProvider):
+        console.print("[bold red]Customer-care SMS replies require the Twilio provider.[/bold red]")
+        raise typer.Exit(code=1)
+
+    ok, result = provider.send_sms(to_phone=consent.phone_e164, body=message)
+    if not ok:
+        console.print(f"[bold red]SMS reply failed:[/] {result}")
+        raise typer.Exit(code=1)
+
+    company_slug = find_company_by_phone(
+        consent.phone_e164, campaign_name=campaign_name
+    )
+    notes_dir = (
+        paths.companies.entry(company_slug).path / "notes"
+        if company_slug
+        else paths.sms_inbox.ensure()
+    )
+    SmsNote(
+        timestamp=datetime.now(UTC),
+        title=f"SMS Sent: {consent.phone_e164}",
+        direction="outbound",
+        from_phone=provider.caller_id or "",
+        to_phone=consent.phone_e164,
+        content=message,
+        message_sid=result,
+        status="queued",
+    ).to_file(notes_dir)
+    console.print(
+        f"[bold green]Customer-care SMS sent (SID {result}) to "
+        f"{consent.phone_e164}.[/bold green]"
+    )
+
+
 @app.command("sync-recordings")
 def sync_recordings(
     limit: int = typer.Option(

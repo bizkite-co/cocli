@@ -1,23 +1,28 @@
 [
   {
     "name": "O'Reilly Auto Parts",
-    "reviews_count": 226,
+    "reviews_count": 231,
     "average_rating": 4.5
   },
   {
-    "name": "O'Reilly Auto Parts",
-    "reviews_count": 151,
+    "name": "AutoZone Auto Parts",
+    "reviews_count": 412,
     "average_rating": 4.4
   },
   {
-    "name": "AutoZone Auto Parts",
-    "reviews_count": 405,
-    "average_rating": 4.3
+    "name": "O'Reilly Auto Parts",
+    "reviews_count": 153,
+    "average_rating": 4.4
   },
   {
-    "name": "Smokey Auto Parts Inc",
-    "reviews_count": 3,
-    "average_rating": 4.3
+    "name": "Pep Boys Auto Service & Tires",
+    "reviews_count": 402,
+    "average_rating": 4.0
+  },
+  {
+    "name": "LA IMPORT PARTS, INC",
+    "reviews_count": 186,
+    "average_rating": 5.0
   },
   {
     "name": "Parts Authority",
@@ -25,14 +30,19 @@
     "average_rating": 4.8
   },
   {
-    "name": "Pep Boys Auto Service & Tires",
-    "reviews_count": 399,
-    "average_rating": 4.0
+    "name": "Pick Your Part - Sun Valley",
+    "reviews_count": 2127,
+    "average_rating": 3.7
   },
   {
-    "name": "LA IMPORT PARTS, INC",
-    "reviews_count": 186,
-    "average_rating": 5.0
+    "name": "ADEX Carbon",
+    "reviews_count": null,
+    "average_rating": null
+  },
+  {
+    "name": "Valley Auto Parts and Engines",
+    "reviews_count": 48,
+    "average_rating": 3.8
   },
   {
     "name": "Partsco Inc.",
@@ -45,83 +55,58 @@
     "average_rating": 5.0
   },
   {
-    "name": "Majestic Auto Parts",
-    "reviews_count": 1,
+    "name": "Peak Pro Auto Service",
+    "reviews_count": 37,
     "average_rating": 5.0
   },
   {
     "name": "NAPA Auto Parts",
-    "reviews_count": 180,
+    "reviews_count": 181,
     "average_rating": 4.3
   },
   {
     "name": "O'Reilly Auto Parts",
-    "reviews_count": 362,
+    "reviews_count": 380,
     "average_rating": 4.6
   },
   {
-    "name": "AutoZone Auto Parts",
-    "reviews_count": 835,
-    "average_rating": 4.5
-  },
-  {
-    "name": "Air Parts International Sales Inc",
-    "reviews_count": 5,
-    "average_rating": 3.8
+    "name": "Smokey Auto Parts Inc",
+    "reviews_count": 3,
+    "average_rating": 4.3
   },
   {
     "name": "AutoZone Auto Parts",
-    "reviews_count": 681,
-    "average_rating": 4.1
-  },
-  {
-    "name": "Valley Auto Parts and Engines",
-    "reviews_count": 48,
-    "average_rating": 3.8
-  },
-  {
-    "name": "D & R Auto Parts & Repair",
-    "reviews_count": 41,
-    "average_rating": 4.4
-  },
-  {
-    "name": "Pep Boys Auto Service & Tires",
-    "reviews_count": 833,
+    "reviews_count": 686,
     "average_rating": 4.2
   },
   {
-    "name": "Master Auto Parts & Paint Supply",
-    "reviews_count": 53,
-    "average_rating": 4.9
-  },
-  {
-    "name": "Nexenzo",
-    "reviews_count": 21,
-    "average_rating": 4.3
-  },
-  {
-    "name": "Borg Equipment & Supply",
-    "reviews_count": 10,
-    "average_rating": 4.6
+    "name": "Green Light Used Auto Parts Inc.",
+    "reviews_count": 48,
+    "average_rating": 4.8
   },
   {
     "name": "AutoZone Auto Parts",
-    "reviews_count": 118,
-    "average_rating": 4.4
+    "reviews_count": 873,
+    "average_rating": 4.5
   },
   {
-    "name": "O'Reilly Auto Parts",
-    "reviews_count": 168,
-    "average_rating": 4.4
+    "name": "Borg Equipment & Supply",
+    "reviews_count": 12,
+    "average_rating": 4.7
+  },
+  {
+    "name": "SurVoltGarage",
+    "reviews_count": null,
+    "average_rating": null
+  },
+  {
+    "name": "Pick Your Part - Sun Valley Car Buy",
+    "reviews_count": 220,
+    "average_rating": 4.0
   },
   {
     "name": "Valley Auto Repair & Alignment",
-    "reviews_count": 68,
-    "average_rating": 4.6
-  },
-  {
-    "name": "Original Equipment Auto Supply",
-    "reviews_count": 38,
+    "reviews_count": 71,
     "average_rating": 4.6
   },
   {
@@ -130,99 +115,34 @@
     "average_rating": 4.4
   },
   {
+    "name": "Master Auto Parts & Paint Supply",
+    "reviews_count": 52,
+    "average_rating": 4.9
+  },
+  {
     "name": "Serge's Automotive Mechanic Auto Repair Shop",
-    "reviews_count": 90,
+    "reviews_count": 91,
     "average_rating": 4.5
+  },
+  {
+    "name": "Auto Alex Used Parts",
+    "reviews_count": 53,
+    "average_rating": 4.1
   },
   {
     "name": "Junior's Auto Parts & Salvage",
     "reviews_count": 44,
-    "average_rating": 4.0
+    "average_rating": 4.1
   },
   {
-    "name": "Diamond Auto Parts",
-    "reviews_count": 56,
-    "average_rating": 4.6
+    "name": "AutoZone Auto Parts",
+    "reviews_count": 319,
+    "average_rating": 4.4
   },
   {
     "name": "Confidence Auto Center",
-    "reviews_count": 85,
+    "reviews_count": 86,
     "average_rating": 4.8
-  },
-  {
-    "name": "Comfort Auto Shop",
-    "reviews_count": 55,
-    "average_rating": 4.2
-  },
-  {
-    "name": "AutoZone Auto Parts",
-    "reviews_count": 796,
-    "average_rating": 4.4
-  },
-  {
-    "name": "Performance Tire",
-    "reviews_count": 136,
-    "average_rating": 4.9
-  },
-  {
-    "name": "ADEX Carbon",
-    "reviews_count": null,
-    "average_rating": null
-  },
-  {
-    "name": "L A World Auto Parts",
-    "reviews_count": 24,
-    "average_rating": 3.9
-  },
-  {
-    "name": "Hybrid Auto Parts",
-    "reviews_count": 78,
-    "average_rating": 4.0
-  },
-  {
-    "name": "AutoZone Auto Parts",
-    "reviews_count": 502,
-    "average_rating": 4.4
-  },
-  {
-    "name": "DELUXE AUTO PARTS LA",
-    "reviews_count": 20,
-    "average_rating": 5.0
-  },
-  {
-    "name": "O'Reilly Auto Parts",
-    "reviews_count": 14,
-    "average_rating": 4.4
-  },
-  {
-    "name": "vanOcar Inc,",
-    "reviews_count": 14,
-    "average_rating": 4.7
-  },
-  {
-    "name": "Tujunga Auto Repair",
-    "reviews_count": 31,
-    "average_rating": 4.6
-  },
-  {
-    "name": "Jiffy Lube Oil Change",
-    "reviews_count": 1082,
-    "average_rating": 4.8
-  },
-  {
-    "name": "Just Tires",
-    "reviews_count": 168,
-    "average_rating": 3.7
-  },
-  {
-    "name": "Firestone La Ca\u00f1ada Tire Center",
-    "reviews_count": 75,
-    "average_rating": 4.4
-  },
-  {
-    "name": "Five Star Auto Parts",
-    "reviews_count": 44,
-    "average_rating": 4.2
   },
   {
     "name": "Richmond Auto Parts",
@@ -230,19 +150,79 @@
     "average_rating": null
   },
   {
-    "name": "One Stop Auto Supply",
-    "reviews_count": 39,
-    "average_rating": 4.9
+    "name": "SoCal Moto Recycling",
+    "reviews_count": 7,
+    "average_rating": 5.0
   },
   {
-    "name": "O'Reilly Auto Parts",
-    "reviews_count": 316,
+    "name": "vanOcar Inc,",
+    "reviews_count": 14,
+    "average_rating": 4.7
+  },
+  {
+    "name": "Comfort Auto Shop",
+    "reviews_count": 55,
+    "average_rating": 4.2
+  },
+  {
+    "name": "L A World Auto Parts",
+    "reviews_count": 23,
+    "average_rating": 3.9
+  },
+  {
+    "name": "M & R Used Auto Parts",
+    "reviews_count": 6,
     "average_rating": 4.3
   },
   {
-    "name": "Roadrunner Auto Parts",
-    "reviews_count": 26,
+    "name": "Air Parts International Sales Inc",
+    "reviews_count": 5,
+    "average_rating": 3.8
+  },
+  {
+    "name": "Hybrid Auto Parts",
+    "reviews_count": 84,
+    "average_rating": 4.1
+  },
+  {
+    "name": "Firestone La Ca\u00f1ada Tire Center",
+    "reviews_count": 75,
+    "average_rating": 4.4
+  },
+  {
+    "name": "Jiffy Lube Oil Change",
+    "reviews_count": 1220,
     "average_rating": 4.8
+  },
+  {
+    "name": "R2 Auto Body",
+    "reviews_count": 7,
+    "average_rating": 3.9
+  },
+  {
+    "name": "Diamond Auto Parts",
+    "reviews_count": 58,
+    "average_rating": 4.6
+  },
+  {
+    "name": "DELUXE AUTO PARTS LA",
+    "reviews_count": 20,
+    "average_rating": 5.0
+  },
+  {
+    "name": "Bob Smith Toyota Service & Parts Department",
+    "reviews_count": 42,
+    "average_rating": 4.5
+  },
+  {
+    "name": "Five Star Auto Parts",
+    "reviews_count": 46,
+    "average_rating": 4.2
+  },
+  {
+    "name": "Tujunga Auto Repair",
+    "reviews_count": 31,
+    "average_rating": 4.6
   },
   {
     "name": "Best Deal Automotive Paint Supply",
@@ -250,18 +230,73 @@
     "average_rating": 5.0
   },
   {
+    "name": "ST Products",
+    "reviews_count": null,
+    "average_rating": null
+  },
+  {
     "name": "Pick your part buy area",
     "reviews_count": null,
     "average_rating": null
   },
   {
-    "name": "Glen's Auto Parts",
-    "reviews_count": 18,
+    "name": "H Motors On Line",
+    "reviews_count": 107,
+    "average_rating": 4.0
+  },
+  {
+    "name": "AutoZone Auto Parts",
+    "reviews_count": 525,
+    "average_rating": 4.5
+  },
+  {
+    "name": "AutoZone Auto Parts",
+    "reviews_count": 816,
     "average_rating": 4.4
   },
   {
     "name": "Tires Station Tujunga",
     "reviews_count": 153,
     "average_rating": 4.8
+  },
+  {
+    "name": "BLUE MOTORS AUTO PARTS, DISMANTLING, HONDA & ACURA",
+    "reviews_count": 87,
+    "average_rating": 4.5
+  },
+  {
+    "name": "Valley Auto Parts and Engines",
+    "reviews_count": null,
+    "average_rating": null
+  },
+  {
+    "name": "Omar Auto Parts",
+    "reviews_count": 28,
+    "average_rating": 5.0
+  },
+  {
+    "name": "Rudy's Tires",
+    "reviews_count": 184,
+    "average_rating": 4.7
+  },
+  {
+    "name": "O'Reilly Auto Parts",
+    "reviews_count": 319,
+    "average_rating": 4.3
+  },
+  {
+    "name": "All in AP",
+    "reviews_count": 8,
+    "average_rating": 4.4
+  },
+  {
+    "name": "BMW Motorcycles of Burbank Parts Department",
+    "reviews_count": 10,
+    "average_rating": 4.3
+  },
+  {
+    "name": "D & R Auto Parts & Repair",
+    "reviews_count": 42,
+    "average_rating": 4.5
   }
 ]

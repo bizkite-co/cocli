@@ -2,7 +2,7 @@
 python = { version = "3.12", venv = ".venv" }
 
 [settings]
-python.uv_venv_auto = true
+python.uv_venv_auto = "create|source"
 
 [tasks]
 # install/test/lint/build delegate to the Makefile so there is exactly one

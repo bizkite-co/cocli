@@ -63,9 +63,10 @@ def test_find_recent_connected_call_mock(monkeypatch):
     from cocli.application.call_history_service import find_recent_connected_call
     from cocli.models.companies.activity import CompanyActivity
 
+    call_timestamp = datetime.now(UTC).replace(hour=10, minute=0, second=0, microsecond=0)
     mock_act = [
         CompanyActivity(
-            timestamp=datetime(2026, 10, 14, 10, 0, tzinfo=UTC),
+            timestamp=call_timestamp,
             activity_type="call",
             icon="📞",
             title="Call Log: Follow Up Needed",
@@ -82,6 +83,6 @@ def test_find_recent_connected_call_mock(monkeypatch):
 
     result = find_recent_connected_call("higginbotham-financial", contact_name="Mitch Gaylord")
     assert result is not None
-    assert result.call_date_str == "10/14"
+    assert result.call_date_str == f"{call_timestamp.month}/{call_timestamp.day}"
     assert result.contact_name == "Mitch"
 

@@ -61,6 +61,13 @@ queries = ["software company"]
         return_value=tmp_path / "companies",
         create=True,
     )
+    # This test checks the CLI wrapper and should not enter the long-running
+    # Playwright discovery pipeline.
+    mocker.patch(
+        "cocli.commands.campaign.prospecting.pipeline",
+        new_callable=AsyncMock,
+        return_value=None,
+    )
 
     mocker.patch(
         "cocli.core.enrichment_service_utils.ensure_enrichment_service_ready",

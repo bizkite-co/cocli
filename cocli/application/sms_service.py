@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -18,6 +19,25 @@ from cocli.utils.calling_provider import (
 )
 
 logger = logging.getLogger(__name__)
+
+_SMS_OPTOUT_KEYWORDS = {
+    "STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT",
+    "REVOKE", "OPTOUT",
+}
+
+
+def is_sms_opt_out(message: str, opt_out_type: Any = None) -> bool:
+    """Recognize standard opt-out keywords and Twilio's Advanced Opt-Out flag."""
+    if str(opt_out_type or "").strip().upper() in _SMS_OPTOUT_KEYWORDS:
+        return True
+    normalized = re.sub(r"[^A-Z]", "", str(message or "").upper())
+    if normalized in _SMS_OPTOUT_KEYWORDS:
+        return True
+    plain = str(message or "").strip().lower()
+    return any(
+        phrase in plain
+        for phrase in ("stop texting", "stop messaging", "unsubscribe me", "opt out")
+    )
 
 
 @dataclass
@@ -125,6 +145,26 @@ def ingest_sms_message(
     )
     written_path = sms_note.to_file(dest_dir)
     logger.info(f"Ingested SMS {sid} to {written_path} (matched={was_matched})")
+
+    if direction == "inbound" and is_sms_opt_out(
+        body, msg.get("opt_out_type") or msg.get("OptOutType")
+    ):
+        try:
+            from cocli.application.sms_consent_service import record_sms_opt_out
+
+            record_sms_opt_out(
+                from_phone,
+                campaign_name=campaign_name,
+                message_sid=sid,
+                occurred_at=timestamp,
+            )
+            logger.info("Recorded inbound SMS opt-out event sid=%s", sid)
+        except Exception as exc:
+            logger.error(
+                "Could not update SMS consent index for inbound opt-out sid=%s: %s",
+                sid,
+                exc,
+            )
 
     local_tz: Any
     try:
